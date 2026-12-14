@@ -25,7 +25,7 @@ export const TEXT_FONT_OPTIONS = TEXT_FONTS.map((font) => ({
 const TEXT_SIZE = 10; // world units — the size text has always been created at
 
 export const DEFAULT_TEXT_PARAMS = {
-  text: "Sleek3d",
+  text: "Panel 3D",
   font: "helvetiker_regular",
   thickness: 2,
   bevel: 0,

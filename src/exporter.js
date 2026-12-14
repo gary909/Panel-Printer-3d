@@ -260,7 +260,7 @@ export function createExporter({ getState, getMeshes }) {
         group = buildExportGroup();
       }
 
-      const base = scopeSelect.value === 'selection' ? 'sleek3d-selection' : 'sleek3d-model';
+      const base = scopeSelect.value === 'selection' ? 'panel-selection' : 'panel-model';
       if (format === 'stl') {
         download(`${base}.stl`, new STLExporter().parse(group), 'model/stl');
       } else if (format === 'obj') {

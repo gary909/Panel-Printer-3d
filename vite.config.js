@@ -1,8 +1,15 @@
 import { defineConfig } from 'vite';
+import electron from 'vite-plugin-electron/simple';
 
-// The app is published to GitHub Pages under a repository subpath
-// (<user>.github.io/Sleek3d/), so asset URLs are relative: the same build works
-// at the domain root, under a subpath, or on a custom domain.
+// Relative base keeps asset URLs working both under a GitHub Pages subpath and
+// when the built renderer is loaded from disk by Electron (file://).
 export default defineConfig({
   base: './',
+  plugins: [
+    electron({
+      main: {
+        entry: 'electron/main.js',
+      },
+    }),
+  ],
 });

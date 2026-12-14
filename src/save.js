@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createReferenceImage } from './reference.js';
 
-const STORAGE_KEY = 'sleek3d:project';
+const STORAGE_KEY = 'panel-printer-3d:project';
 
 // Serialize geometry ourselves (position/normal/index as plain arrays) rather than
 // relying on BufferGeometry.toJSON()/BufferGeometryLoader, whose formats drift

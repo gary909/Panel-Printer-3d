@@ -18,7 +18,7 @@ const CLOSE_GAP_PX = 34; // delete sits just outside the corner, clear of the mo
 const MOVE_HOVER = "#4a90d9"; // same accent the rotation handles use
 const CLOSE_HOVER = "#e05555"; // red, so delete never reads as move
 const START_INSET_MM = 20; // new rulers start this far in from the corner, clear of
-// the "Sleek 3D" label that sits there
+// the "Panel 3D" label that sits there
 
 // Ink that stays legible over any work-plane colour: a translucent fill plus an
 // outline, so the ruler reads on dark and light themes.
@@ -222,7 +222,7 @@ export function createRuler({ getSnap = () => 0, floorPoint = () => null } = {})
       applyLayout();
     },
     // Put the corner back near the front-left of the work area, but inset a little
-    // so the ruler does not sit on top of the "Sleek 3D" label in the corner.
+    // so the ruler does not sit on top of the "Panel 3D" label in the corner.
     resetOrigin() {
       const insetX = Math.min(START_INSET_MM, state.width / 4);
       const insetZ = Math.min(START_INSET_MM, state.length / 4);

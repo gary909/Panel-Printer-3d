@@ -1,0 +1,18 @@
+appId: com.gary909.panelprinter3d
+productName: Panel Printer 3D
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+win:
+  target:
+    - nsis
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.graphics-design
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

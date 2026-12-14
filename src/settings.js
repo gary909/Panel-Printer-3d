@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'sleek3d:settings';
+const STORAGE_KEY = 'panel-printer-3d:settings';
 
 export const DEFAULT_SETTINGS = {
   background: '#000000',

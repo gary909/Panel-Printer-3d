@@ -73,7 +73,7 @@ scene.add(ruler.group);
 // Text labels printed flat on the grid (scale with the grid, hide with it).
 const GRID_LABEL_W = 6; // base plane width (world units, before grid scaling)
 const UNIT_LABEL_FRAC = 0.12; // unit label width as a fraction of the grid width
-const TITLE_LABEL_FRAC = 0.2; // "Sleek3D" — bigger
+const TITLE_LABEL_FRAC = 0.2; // "Panel 3D" — bigger
 
 function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspect = 4, stroke = 0 } = {}) {
   const canvasH = 64;
@@ -119,7 +119,7 @@ function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspe
 }
 
 const unitLabel = createGridLabel('Unit: mm');
-const titleLabel = createGridLabel('Sleek 3D', {
+const titleLabel = createGridLabel('Panel 3D', {
   fontPx: 52,
   weight: '900',
   spacing: 2,
@@ -629,7 +629,7 @@ function addShape(type) {
 }
 
 async function addTextShape() {
-  const text = window.prompt('Text to add', 'Sleek3d');
+  const text = window.prompt('Text to add', 'Panel 3D');
   if (!text || !text.trim()) return;
   const mesh = await createTextMesh(text.trim(), DEFAULT_TEXT_PARAMS);
   scene.add(mesh);
@@ -2635,7 +2635,7 @@ function applySettings(s) {
   // Grid labels lie flat near the corners and scale with the grid.
   const labelColor = gridLabelColor(s.background);
   unitLabel.draw('Unit: ' + getUnit(s), labelColor);
-  titleLabel.draw('Sleek 3D', labelColor);
+  titleLabel.draw('Panel 3D', labelColor);
   layoutGridLabel(unitLabel, s, UNIT_LABEL_FRAC, 1, 1); // lower-right
   layoutGridLabel(titleLabel, s, TITLE_LABEL_FRAC, -1, 1); // lower-left
 }
