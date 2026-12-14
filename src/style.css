@@ -43,15 +43,22 @@ body {
   height: 100%;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   overflow: hidden;
+  background: #f6f7f9;
+}
+
+html {
+  color-scheme: light;
 }
 
 #app {
   position: fixed;
   inset: 0;
+  background: #f6f7f9;
 }
 
 #app canvas {
   display: block;
+  background: #f6f7f9;
 }
 
 #topnav {
@@ -1601,16 +1608,16 @@ section:first-child {
   background: rgba(255, 255, 255, 0.86);
   border: 1px solid #e2e7ee;
   box-shadow: 0 24px 60px rgba(17, 24, 39, 0.12);
-  animation: splash-box-in 420ms ease;
+  animation: splash-box-in 560ms cubic-bezier(0.22, 1, 0.36, 1);
   transition: transform 0.45s ease;
 }
 
 #splash.hide .splash-box {
-  transform: translateY(-8px);
+  transform: translateY(-16px);
 }
 
 @keyframes splash-box-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.99); }
+  from { opacity: 0; transform: translateY(28px) scale(0.985); }
   to { opacity: 1; transform: none; }
 }
 
@@ -2015,30 +2022,46 @@ section:first-child {
 
 .project-delete {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: none;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #fecaca;
   border-radius: 50%;
-  background: rgba(17, 24, 39, 0.06);
-  color: #6b7280;
-  font-size: 15px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 16px;
   line-height: 1;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+  transform: scale(0.9);
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.35s ease, background 0.18s ease,
+    border-color 0.18s ease, color 0.18s ease;
 }
 
-.project-card:hover .project-delete {
+.project-card:hover .project-delete,
+.project-card:focus-within .project-delete {
   opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
 }
 
 .project-delete:hover {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: #fecaca;
+  border-color: #fca5a5;
+  color: #991b1b;
+  transform: scale(1.05);
+}
+
+.project-delete:focus-visible {
+  opacity: 1;
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 #home-empty {

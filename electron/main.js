@@ -9,7 +9,13 @@ function createWindow() {
     width: 1280,
     height: 800,
     autoHideMenuBar: true,
+    show: false,
+    // Matches the loading splash base so no dark frame is shown before paint.
+    backgroundColor: '#f6f7f9',
   });
+
+  // Reveal the window only once the light splash has rendered.
+  win.once('ready-to-show', () => win.show());
 
   // vite-plugin-electron/simple injects the dev-server URL during `npm run dev`;
   // otherwise we serve the production renderer straight from disk.

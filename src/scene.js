@@ -11,6 +11,8 @@ export function createRenderer(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
+  // Light clear colour from the first frame; applySettings() replaces it.
+  renderer.setClearColor(0xf6f7f9, 1);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -21,8 +23,10 @@ export function createRenderer(container) {
 
 export function createScene() {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x000000);
-  scene.fog = new THREE.Fog(0x000000, 40, 140);
+  // Start on the loading-splash base; the saved work-area colour is applied
+  // before the launcher fades away.
+  scene.background = new THREE.Color(0xf6f7f9);
+  scene.fog = new THREE.Fog(0xf6f7f9, 40, 140);
   return scene;
 }
 
