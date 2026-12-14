@@ -10,10 +10,12 @@ built with [Three.js](https://threejs.org) and
 [three-bvh-csg](https://github.com/gkjohnson/three-bvh-csg) for boolean (CSG)
 operations.
 
-> **Status:** Electron shell in progress. The renderer currently carries over
-> Sleek3d's parametric feature set (primitives, booleans, gizmos, undo,
-> STL/OBJ/GLB export) with millimetre-accurate sizing. Panel-specific tooling
-> (hole patterns, dimension callouts, SVG/DXF import) comes next.
+> **Status:** Electron shell in progress. Startup plays the Digital Sunset
+> Studios splash, then opens a launcher listing your saved panels next to a big
+> "Create new Panel" tile. The renderer carries over Sleek3d's parametric feature
+> set (primitives, booleans, gizmos, undo, STL/OBJ/GLB export) with
+> millimetre-accurate sizing. Panel-specific tooling (hole patterns, dimension
+> callouts, SVG/DXF import) comes next.
 
 ## Quick start
 

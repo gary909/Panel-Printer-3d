@@ -247,6 +247,9 @@ export function createInteraction({
 
   function onKeyDown(event) {
     if (isTyping(event.target)) return;
+    // The project launcher owns the screen at startup: keep scene shortcuts
+    // (delete, tool keys, nudge…) from firing behind it.
+    if (document.body.classList.contains('home-open')) return;
 
     const mod = event.metaKey || event.ctrlKey;
     if (mod && (event.key === 'z' || event.key === 'Z')) {

@@ -25,7 +25,10 @@ import { yawAngle, snapAngle, applyRotation, restoreRotations } from './selectio
 import { createInteraction } from './interaction.js';
 import { createUI, createSettingsPanel, initTooltips } from './ui.js';
 import { createHistory } from './history.js';
-import { saveProject, loadProject, serializeScene, deserializeScene } from './save.js';
+import { serializeScene, deserializeScene } from './save.js';
+import { createProject, deleteProject, loadProjectScene, saveProjectScene, setActiveProjectId } from './projects.js';
+import { playIntro } from './intro.js';
+import { createHome } from './home.js';
 import { createTextMesh, rebuildTextMesh, rebuildTextMeshSync, DEFAULT_TEXT_PARAMS, TEXT_PARAM_SPECS } from './text.js';
 import { loadImportedFile } from './importer.js';
 import { updateGrid, updateGridLod, gridFamily, controlInk, IMPERIAL_GRID_SIZE } from './grid.js';
@@ -440,6 +443,9 @@ let shiftHeld = false;
 let clipboard = null;
 
 let saveTimer = null;
+// The project currently open in the editor; autosave targets it. Null while the
+// launcher is showing and no panel has been opened yet.
+let currentProjectId = null;
 
 function getMeshes(object) {
   if (object.isMesh) return [object];
@@ -451,8 +457,12 @@ function getMeshes(object) {
 }
 
 function scheduleSave() {
+  if (!currentProjectId) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveProject(state.shapes), 300);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveProjectScene(currentProjectId, state.shapes);
+  }, 300);
 }
 
 // The export dialog lives in its own module; it only needs to read the scene
@@ -1518,11 +1528,9 @@ function ungroupSelected() {
 }
 
 function onNew() {
-  [...state.shapes].forEach(removeShape);
-  interaction.setSelected([]);
-  history.clear();
-  updateHistoryUI();
-  saveProject([]);
+  // "New" starts a separate panel instead of wiping the current one, so the work
+  // you were just doing stays in the launcher.
+  createNewPanel();
 }
 
 // ---- polish helpers ----------------------------------------------------------
@@ -2689,22 +2697,74 @@ function renderSnapOptions() {
   select.value = String(state.snap);
 }
 
-const loaded = loadProject();
-if (loaded && loaded.length) {
-  loaded.forEach((obj) => {
-    scene.add(obj);
-    state.shapes.push(obj);
-    getMeshes(obj).forEach(refreshMeshAppearance);
+// ---- projects & launcher ----------------------------------------------------
+
+function clearScene() {
+  [...state.shapes].forEach(removeShape);
+  state.shapes.length = 0;
+  interaction.setSelected([]);
+  history.clear();
+  updateHistoryUI();
+}
+
+function openProject(id) {
+  if (!id) return;
+  const objects = loadProjectScene(id);
+  currentProjectId = id;
+  setActiveProjectId(id);
+  clearScene();
+  objects.forEach((object) => {
+    scene.add(object);
+    state.shapes.push(object);
+    getMeshes(object).forEach(refreshMeshAppearance);
   });
   applyOnTopGhosts();
-} else {
-  seedDemo();
+  ui.refresh();
+  updateMeasure();
+  updateDropButton();
+  home.hide();
 }
+
+function createNewPanel() {
+  const entry = createProject();
+  openProject(entry.id);
+}
+
+function flushSave() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (currentProjectId) saveProjectScene(currentProjectId, state.shapes);
+}
+
+function goHome() {
+  flushSave();
+  interaction.setSelected([]);
+  home.show();
+}
+
+// The editor boots empty and stays behind the launcher: the splash plays, then
+// the user picks an existing panel or creates a new one.
 renderSnapOptions();
 ui.refresh();
 updateHistoryUI();
 ui.setClipboardState(false);
 helpTips = initTooltips();
+
+const home = createHome({
+  onOpen: openProject,
+  onCreate: createNewPanel,
+  onDelete: (id) => {
+    if (id === currentProjectId) currentProjectId = null;
+    deleteProject(id);
+    home.refresh();
+  },
+});
+
+document.getElementById('home-btn')?.addEventListener('click', goHome);
+
+// `?nointro` skips the splash (handy for screenshots and quick reloads).
+const skipIntro = new URLSearchParams(window.location.search).has('nointro');
+playIntro({ instant: skipIntro }).then(() => home.show());
 
 function animate() {
   requestAnimationFrame(animate);

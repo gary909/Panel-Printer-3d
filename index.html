@@ -8,6 +8,41 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- Digital Sunset Studios splash: the spinning cube intro. -->
+    <div id="splash">
+      <div class="splash-box">
+        <p class="splash-title">Digital Sunset Studios</p>
+        <div class="splash-cube-wrap">
+          <div class="splash-cube">
+            <div class="cube-face cube-front"></div>
+            <div class="cube-face cube-back"></div>
+            <div class="cube-face cube-left"></div>
+            <div class="cube-face cube-right"></div>
+            <div class="cube-face cube-top"></div>
+            <div class="cube-face cube-bottom"></div>
+          </div>
+        </div>
+        <div class="splash-track"><div class="splash-bar"></div></div>
+        <p class="splash-label">Loading…</p>
+      </div>
+    </div>
+
+    <!-- Project launcher: previous panels + "Create new Panel". -->
+    <section id="home" hidden>
+      <header class="home-header">
+        <p class="home-brand">Digital Sunset Studios</p>
+        <h1>Panel Printer 3D</h1>
+        <p class="home-sub">Design panels for 3D printing</p>
+      </header>
+      <div id="home-grid">
+        <button id="home-create" class="home-create" type="button">
+          <span class="home-create-plus" aria-hidden="true">+</span>
+          <span class="home-create-label">Create new Panel</span>
+        </button>
+      </div>
+      <p id="home-empty" hidden>No saved panels yet — create your first panel above.</p>
+    </section>
+
     <div id="app"></div>
 
     <nav id="topnav">
@@ -28,6 +63,7 @@
       <button id="intersect" title="Intersect (select two shapes)" disabled>Intersect</button>
 
       <div class="nav-right">
+        <button id="home-btn" title="Back to your panels">Projects</button>
         <button id="new" title="New project">New</button>
         <button id="import" title="Import model">Import</button>
         <button id="export" title="Export">Export</button>
