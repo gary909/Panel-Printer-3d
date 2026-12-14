@@ -22,7 +22,6 @@ export function createUI({
   onImport,
   onReferenceImage,
   onReferenceParam,
-  onReset,
   onSnap,
   onSetMode,
   onUndo,
@@ -30,7 +29,6 @@ export function createUI({
   onDuplicate,
   onGroup,
   onUngroup,
-  onNew,
   onParamChange,
   onParamCommit,
   onAlign,
@@ -56,7 +54,6 @@ export function createUI({
   const duplicateBtn = document.getElementById('duplicate');
   const groupBtn = document.getElementById('group');
   const ungroupBtn = document.getElementById('ungroup');
-  const newBtn = document.getElementById('new');
   const dimContainer = document.getElementById('dimensions');
   const alignBtns = Array.from(document.querySelectorAll('#align [data-align]'));
   const alignSection = document.getElementById('align');
@@ -122,7 +119,6 @@ export function createUI({
   duplicateBtn.addEventListener('click', onDuplicate);
   groupBtn.addEventListener('click', onGroup);
   ungroupBtn.addEventListener('click', onUngroup);
-  newBtn.addEventListener('click', onNew);
   copyBtn.addEventListener('click', onCopy);
   pasteBtn.addEventListener('click', onPaste);
 
@@ -211,7 +207,6 @@ export function createUI({
   const lockToggle = document.getElementById('lock-toggle');
   lockToggle?.addEventListener('click', () => onToggleLock());
 
-  document.getElementById('reset').addEventListener('click', onReset);
   snapSelect.addEventListener('change', () => onSnap(Number(snapSelect.value)));
 
   function firstMesh(object) {

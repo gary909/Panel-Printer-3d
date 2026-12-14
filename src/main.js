@@ -26,9 +26,12 @@ import { createInteraction } from './interaction.js';
 import { createUI, createSettingsPanel, initTooltips } from './ui.js';
 import { createHistory } from './history.js';
 import { serializeScene, deserializeScene } from './save.js';
-import { createProject, deleteProject, loadProjectScene, saveProjectScene, setActiveProjectId } from './projects.js';
+import { createProject, deleteProject, getProject, listProjects, loadProjectScene, renameProject, saveProjectScene, setActiveProjectId } from './projects.js';
 import { playIntro } from './intro.js';
 import { createHome } from './home.js';
+import { createSaveAsDialog } from './saveAs.js';
+import { createPanelDialog } from './createPanelDialog.js';
+import { gridFitForPreset } from './panelPresets.js';
 import { createTextMesh, rebuildTextMesh, rebuildTextMeshSync, DEFAULT_TEXT_PARAMS, TEXT_PARAM_SPECS } from './text.js';
 import { loadImportedFile } from './importer.js';
 import { updateGrid, updateGridLod, gridFamily, controlInk, IMPERIAL_GRID_SIZE } from './grid.js';
@@ -446,6 +449,9 @@ let saveTimer = null;
 // The project currently open in the editor; autosave targets it. Null while the
 // launcher is showing and no panel has been opened yet.
 let currentProjectId = null;
+// The open project's saved name. The rename field edits a draft that is written
+// back through commitProjectName() on Save, Enter, or when leaving the editor.
+let projectName = '';
 
 function getMeshes(object) {
   if (object.isMesh) return [object];
@@ -486,7 +492,6 @@ const ui = createUI({
   onImport: importModel,
   onReferenceImage,
   onReferenceParam,
-  onReset,
   onSnap,
   onSetMode,
   onUndo: performUndo,
@@ -494,7 +499,6 @@ const ui = createUI({
   onDuplicate: duplicateSelected,
   onGroup: groupSelected,
   onUngroup: ungroupSelected,
-  onNew,
   onParamChange,
   onParamCommit,
   onAlign: alignSelection,
@@ -621,13 +625,13 @@ transformControls.addEventListener('mouseUp', () => {
 
 // ---- shape management -------------------------------------------------------
 
-function addShape(type) {
+function addShape(type, params) {
   if (type === 'text') {
     addTextShape();
     return;
   }
 
-  const mesh = SHAPE_FACTORIES[type]();
+  const mesh = SHAPE_FACTORIES[type](params);
   scene.add(mesh);
   state.shapes.push(mesh);
   applyOnTopGhosts();
@@ -1525,12 +1529,6 @@ function ungroupSelected() {
   history.push(commandUngroup(entries));
   updateHistoryUI();
   scheduleSave();
-}
-
-function onNew() {
-  // "New" starts a separate panel instead of wiping the current one, so the work
-  // you were just doing stays in the launcher.
-  createNewPanel();
 }
 
 // ---- polish helpers ----------------------------------------------------------
@@ -2553,48 +2551,11 @@ function dropSelection() {
   updateMeasure();
 }
 
-// ---- reset / snap -----------------------------------------------------------
-
-function onReset() {
-  [...state.shapes].forEach(removeShape);
-  seedDemo();
-  interaction.setSelected([]);
-  history.clear();
-  updateHistoryUI();
-  scheduleSave();
-}
+// ---- snap -------------------------------------------------------------------
 
 function onSnap(value) {
   state.snap = value;
   transformControls.setTranslationSnap(value);
-}
-
-// ---- seeded demo ------------------------------------------------------------
-
-function seedDemo() {
-  // A box with a cylindrical tunnel through it (subtraction demo).
-  const box = SHAPE_FACTORIES.box({ w: 30, h: 15, d: 20 });
-  box.position.set(0, 7.5, 0);
-
-  const cutter = SHAPE_FACTORIES.cylinder({ r: 6, h: 40 });
-  cutter.position.set(0, 7.5, 0);
-  cutter.rotation.x = Math.PI / 2; // horizontal, through the box
-
-  scene.add(box, cutter);
-  box.updateMatrixWorld(true);
-  cutter.updateMatrixWorld(true);
-
-  const result = booleanOperation(box, cutter, 'subtract');
-  removeShape(box);
-  removeShape(cutter);
-  scene.add(result);
-  state.shapes.push(result);
-
-  // A free-standing sphere.
-  const sphere = SHAPE_FACTORIES.sphere({ r: 9 });
-  sphere.position.set(25, 9, 15);
-  scene.add(sphere);
-  state.shapes.push(sphere);
 }
 
 // ---- boot -------------------------------------------------------------------
@@ -2699,6 +2660,11 @@ function renderSnapOptions() {
 
 // ---- projects & launcher ----------------------------------------------------
 
+const projectNameInput = document.getElementById('project-name');
+const saveBtn = document.getElementById('save');
+const saveAsBtn = document.getElementById('save-as');
+const saveFeedbackTimers = new WeakMap();
+
 function clearScene() {
   [...state.shapes].forEach(removeShape);
   state.shapes.length = 0;
@@ -2709,8 +2675,13 @@ function clearScene() {
 
 function openProject(id) {
   if (!id) return;
+  const project = getProject(id);
   const objects = loadProjectScene(id);
   currentProjectId = id;
+  projectName = (project && project.name) || 'Untitled panel';
+  projectNameInput.value = projectName;
+  saveBtn.disabled = false;
+  saveAsBtn.disabled = false;
   setActiveProjectId(id);
   clearScene();
   objects.forEach((object) => {
@@ -2728,6 +2699,37 @@ function openProject(id) {
 function createNewPanel() {
   const entry = createProject();
   openProject(entry.id);
+  // Ask for the panel base size over the empty 3D scene.
+  panelDialog.open();
+}
+
+// A home template already carries its dimensions, so create the panel straight
+// away. Rack templates also grow the work grid to fit.
+function createPanelFromTemplate(template) {
+  if (template.fitGrid) {
+    const changes = gridFitForPreset(template, settings);
+    if (Object.keys(changes).length) updateSetting(changes);
+  }
+  const entry = createProject();
+  openProject(entry.id);
+  addShape('box', { w: template.w, h: template.h, d: template.d });
+  fitView();
+}
+
+// Trim the draft name; an empty field keeps the last saved name so a stray
+// backspace cannot erase it.
+function normalizeProjectName(value) {
+  const trimmed = value.trim().replace(/\s+/g, ' ');
+  return trimmed || projectName;
+}
+
+function commitProjectName() {
+  if (!currentProjectId) return;
+  const name = normalizeProjectName(projectNameInput.value);
+  projectNameInput.value = name;
+  if (!name || name === projectName) return;
+  projectName = name;
+  renameProject(currentProjectId, name);
 }
 
 function flushSave() {
@@ -2736,7 +2738,53 @@ function flushSave() {
   if (currentProjectId) saveProjectScene(currentProjectId, state.shapes);
 }
 
+function flashSaved(button, label) {
+  if (!button) return;
+  if (!button.dataset.defaultLabel) button.dataset.defaultLabel = button.textContent;
+  button.textContent = label;
+  button.classList.add('saved');
+  clearTimeout(saveFeedbackTimers.get(button));
+  const timer = setTimeout(() => {
+    saveFeedbackTimers.delete(button);
+    button.textContent = button.dataset.defaultLabel;
+    button.classList.remove('saved');
+  }, 1500);
+  saveFeedbackTimers.set(button, timer);
+}
+
+function saveProjectNow() {
+  if (!currentProjectId || document.body.classList.contains('home-open')) return;
+  commitProjectName();
+  flushSave();
+  flashSaved(saveBtn, 'Saved ✓');
+}
+
+// A fresh copy name that will not collide with an existing panel.
+function suggestCopyName() {
+  const base = `${normalizeProjectName(projectNameInput.value)} copy`;
+  const names = new Set(listProjects().map((project) => project.name || ''));
+  if (!names.has(base)) return base;
+  let copy = 2;
+  while (names.has(`${base} ${copy}`)) copy += 1;
+  return `${base} ${copy}`;
+}
+
+function saveProjectAs(name) {
+  if (!currentProjectId) return;
+  // Keep the original panel's pending rename and scene before copying.
+  commitProjectName();
+  flushSave();
+  const entry = createProject(name);
+  saveProjectScene(entry.id, state.shapes);
+  // Continue editing the copy; the original stays as it was.
+  currentProjectId = entry.id;
+  projectName = name;
+  projectNameInput.value = name;
+  flashSaved(saveAsBtn, 'Saved as ✓');
+}
+
 function goHome() {
+  commitProjectName();
   flushSave();
   interaction.setSelected([]);
   home.show();
@@ -2751,16 +2799,67 @@ ui.setClipboardState(false);
 helpTips = initTooltips();
 
 const home = createHome({
+  settings,
   onOpen: openProject,
   onCreate: createNewPanel,
+  onTemplate: createPanelFromTemplate,
   onDelete: (id) => {
-    if (id === currentProjectId) currentProjectId = null;
+    if (id === currentProjectId) {
+      currentProjectId = null;
+      projectName = '';
+      projectNameInput.value = '';
+      saveBtn.disabled = true;
+      saveAsBtn.disabled = true;
+    }
     deleteProject(id);
     home.refresh();
   },
 });
 
+const saveAsDialog = createSaveAsDialog({ onSave: saveProjectAs });
+
+const panelDialog = createPanelDialog({
+  settings,
+  onSettingsChange: updateSetting,
+  onCreate: (params) => {
+    addShape('box', params);
+    // Frame the new panel: rack sizes are larger than the default work grid.
+    fitView();
+  },
+});
+
 document.getElementById('home-btn')?.addEventListener('click', goHome);
+
+projectNameInput.addEventListener('focus', () => projectNameInput.select());
+projectNameInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    commitProjectName();
+    projectNameInput.blur();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    projectNameInput.value = projectName;
+    projectNameInput.blur();
+  }
+});
+projectNameInput.addEventListener('blur', () => {
+  // Leaving the field empty restores the saved name rather than clearing it.
+  if (!projectNameInput.value.trim()) projectNameInput.value = projectName;
+});
+saveBtn.addEventListener('click', saveProjectNow);
+saveAsBtn.addEventListener('click', () => {
+  if (!currentProjectId) return;
+  saveAsDialog.open(suggestCopyName());
+});
+
+// Ctrl/Cmd+S saves immediately. The scene shortcuts ignore keys typed into
+// inputs, so this works while the rename field still has focus.
+document.addEventListener('keydown', (event) => {
+  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
+  if (!currentProjectId || document.body.classList.contains('home-open')) return;
+  event.preventDefault();
+  saveProjectNow();
+});
 
 // `?nointro` skips the splash (handy for screenshots and quick reloads).
 const skipIntro = new URLSearchParams(window.location.search).has('nointro');

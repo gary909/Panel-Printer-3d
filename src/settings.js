@@ -1,13 +1,13 @@
 const STORAGE_KEY = 'panel-printer-3d:settings';
 
 export const DEFAULT_SETTINGS = {
-  background: '#000000',
+  background: '#ffffff',
   shadows: true,
   grid: true,
   units: 'mm',
   gridWidth: 200,
   gridLength: 200,
-  version: 3,
+  version: 4,
 };
 
 const UNIT_FACTORS = {
@@ -65,8 +65,8 @@ export function loadSettings() {
       if (settings.units === 'imperial') settings.units = 'in';
       if (!UNIT_FACTORS[settings.units]) settings.units = DEFAULT_SETTINGS.units;
       // v1 wrote the old light background (#dde4ec) whenever any setting changed.
-      // Treat that exact value as "not customised" so the new black default
-      // applies to existing installs; other colours are kept.
+      // Treat that exact value as "not customised" so the current default applies
+      // to existing installs; other colours are kept.
       if (stored.version === undefined) {
         if (settings.background === '#dde4ec') {
           settings.background = DEFAULT_SETTINGS.background;
@@ -76,6 +76,11 @@ export function loadSettings() {
       if ((stored.version || 1) < 3 && settings.gridWidth === 40 && settings.gridLength === 40) {
         settings.gridWidth = DEFAULT_SETTINGS.gridWidth;
         settings.gridLength = DEFAULT_SETTINGS.gridLength;
+      }
+      // v4 switched the default work plane from black to white. Treat the old
+      // default black as "not customised"; other colours are preserved.
+      if ((stored.version || 1) < 4 && settings.background === '#000000') {
+        settings.background = DEFAULT_SETTINGS.background;
       }
       settings.version = DEFAULT_SETTINGS.version;
       return settings;

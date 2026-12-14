@@ -50,7 +50,7 @@ body {
   height: 48px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   padding: 6px 12px;
   background: var(--panel-bg);
   border-bottom: 1px solid var(--border);
@@ -62,14 +62,80 @@ body {
   width: 1px;
   height: 22px;
   background: var(--border);
-  margin: 0 4px;
+  margin: 0 3px;
 }
 
 #topnav .nav-right {
   margin-left: auto;
   display: flex;
   align-items: center;
+  gap: 4px;
+}
+
+/* The toolbar carries a lot of buttons: tighten their padding and keep every
+   label on one line so a long panel name cannot squash the controls. */
+#topnav button {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
+/* Icon buttons keep the same height as the text buttons beside them. */
+#topnav .nav-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
+  height: 29px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+#topnav .nav-icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* The open project's name doubles as its rename field: it reads as plain text
+   until hovered or focused, then reveals the usual input chrome. */
+#topnav .project-name-field {
+  flex: 0 1 auto;
+  width: clamp(120px, 16vw, 190px);
+  min-width: 0;
+  height: 29px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  color: #111827;
+  text-overflow: ellipsis;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+}
+
+#topnav .project-name-field:hover {
+  border-color: var(--border);
+}
+
+#topnav .project-name-field:focus {
+  outline: none;
+  border-color: #2b6cb0;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(43, 108, 176, 0.18);
+}
+
+#save.saved,
+#save-as.saved {
+  color: #1a7f37;
+  border-color: #9ed4a8;
+  background: #eaf7ed;
 }
 
 aside {
@@ -718,6 +784,303 @@ section:first-child {
   transform: none;
 }
 
+#save-as-modal,
+#create-panel-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+  /* Same fade treatment as the settings and export overlays. */
+  pointer-events: none;
+}
+
+#save-as-modal.show,
+#create-panel-modal.show {
+  pointer-events: auto;
+}
+
+#save-as-dialog,
+#create-panel-dialog {
+  background: #fff;
+  padding: 20px 22px;
+  border-radius: 12px;
+  width: 340px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
+  /* Matches the settings dialog's rise-and-settle. */
+  transform: translateY(-8px) scale(0.985);
+  transition: transform var(--fade) ease;
+  outline: none;
+}
+
+#create-panel-dialog {
+  width: 400px;
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* The preset list scrolls while the action buttons stay pinned to the card. */
+.panel-dialog-body {
+  min-height: 0;
+  padding: 20px 22px 4px;
+  overflow-y: auto;
+}
+
+#save-as-modal.show #save-as-dialog,
+#create-panel-modal.show #create-panel-dialog {
+  transform: none;
+}
+
+#save-as-dialog h2,
+#create-panel-dialog h2 {
+  margin: 0 0 14px;
+  font-size: 16px;
+}
+
+.save-as-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#save-as-name {
+  height: 32px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 14px;
+  color: #111827;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+#save-as-name:focus {
+  outline: none;
+  border-color: #2b6cb0;
+  box-shadow: 0 0 0 2px rgba(43, 108, 176, 0.18);
+}
+
+#save-as-dialog .hint {
+  margin: 10px 0 0;
+}
+
+.save-as-actions,
+.panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+#save-as-confirm,
+#create-panel-confirm {
+  color: #fff;
+  background: #2b6cb0;
+  border-color: #2b6cb0;
+}
+
+#save-as-confirm:hover:not(:disabled),
+#create-panel-confirm:hover:not(:disabled) {
+  background: #245a94;
+}
+
+.create-panel-hint {
+  margin: -4px 0 14px;
+}
+
+.panel-dims {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.panel-dim {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.panel-dim-input {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.panel-dim input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 7px;
+  font: inherit;
+  font-size: 14px;
+  color: #111827;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.panel-dim input:focus {
+  outline: none;
+  border-color: #2b6cb0;
+  box-shadow: 0 0 0 2px rgba(43, 108, 176, 0.18);
+}
+
+.panel-unit {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.panel-size-preview {
+  margin: 10px 0 0;
+  min-height: 1.4em;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-size-preview.error {
+  color: #c0392b;
+}
+
+.panel-size-warning {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #b45309;
+}
+
+.panel-size-warning[hidden] {
+  display: none;
+}
+
+.panel-presets-label {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.panel-preset-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panel-preset-group-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #8b949e;
+}
+
+.panel-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.panel-presets-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.panel-actions {
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding: 12px 22px 20px;
+  border-top: 1px solid #eaecef;
+  background: #fff;
+}
+
+.panel-presets button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 9px;
+  text-align: left;
+}
+
+.panel-presets .preset-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.panel-presets .preset-size {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-presets button.preset-active {
+  background: #eaf1fb;
+  border-color: #2b6cb0;
+  box-shadow: inset 0 0 0 1px #2b6cb0;
+}
+
+.panel-workarea {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #eaecef;
+}
+
+.panel-workarea .panel-presets-label {
+  margin-top: 0;
+}
+
+.panel-units-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.panel-units-row select {
+  height: 30px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 13px;
+  color: #111827;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.panel-units-row select:focus {
+  outline: none;
+  border-color: #2b6cb0;
+  box-shadow: 0 0 0 2px rgba(43, 108, 176, 0.18);
+}
+
+.panel-grid-dims {
+  grid-template-columns: 1fr 1fr;
+}
+
+.panel-workarea-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+}
+
 .export-head {
   display: flex;
   align-items: center;
@@ -1030,7 +1393,9 @@ section:first-child {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0d0b1a;
+  background:
+    radial-gradient(1100px 520px at 50% -8%, #ffe8d9 0%, rgba(255, 255, 255, 0) 62%),
+    #f6f7f9;
   transition: opacity 0.45s ease;
 }
 
@@ -1044,9 +1409,20 @@ section:first-child {
   padding: 2rem 2.25rem 1.75rem;
   border-radius: 16px;
   text-align: center;
-  background: linear-gradient(170deg, #1b1533, #120f24);
-  border: 1px solid rgba(255, 138, 76, 0.25);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid #e2e7ee;
+  box-shadow: 0 24px 60px rgba(17, 24, 39, 0.12);
+  animation: splash-box-in 420ms ease;
+  transition: transform 0.45s ease;
+}
+
+#splash.hide .splash-box {
+  transform: translateY(-8px);
+}
+
+@keyframes splash-box-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.99); }
+  to { opacity: 1; transform: none; }
 }
 
 .splash-title {
@@ -1055,8 +1431,7 @@ section:first-child {
   font-weight: 600;
   letter-spacing: 0.32em;
   text-transform: uppercase;
-  color: #ffb46b;
-  text-shadow: 0 0 18px rgba(255, 122, 61, 0.45);
+  color: #b3327f;
 }
 
 .splash-cube-wrap {
@@ -1078,8 +1453,8 @@ section:first-child {
 .cube-face {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 0 18px rgba(255, 150, 80, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.18);
 }
 
 .cube-front { transform: translateZ(25px); }
@@ -1098,14 +1473,14 @@ section:first-child {
 
 @keyframes cube-spin {
   from { transform: rotateX(20deg) rotateY(0deg); }
-  to { transform: rotateX(20deg) rotateY(-360deg); }
+  to { transform: rotateX(20deg) rotateY(360deg); }
 }
 
 .splash-track {
   height: 8px;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(17, 24, 39, 0.08);
 }
 
 .splash-bar {
@@ -1125,7 +1500,7 @@ section:first-child {
   margin: 0.75rem 0 0;
   font-family: ui-monospace, 'Source Code Pro', monospace;
   font-size: 0.78rem;
-  color: rgba(255, 255, 255, 0.55);
+  color: #6b7280;
 }
 
 /* ===== Project launcher ==================================================== */
@@ -1140,15 +1515,73 @@ section:first-child {
   background:
     radial-gradient(1100px 520px at 50% -8%, #ffe8d9 0%, rgba(255, 255, 255, 0) 62%),
     #f6f7f9;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 280ms ease, visibility 0s linear 280ms;
+}
+
+#home.home-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 280ms ease, visibility 0s;
 }
 
 #home[hidden] {
   display: none;
 }
 
+/* Content drifts up while the page fades in, and back down on the way out. */
+#home .home-top,
+#home .home-section {
+  transform: translateY(10px);
+  transition: transform 280ms ease;
+}
+
+#home.home-visible .home-top,
+#home.home-visible .home-section {
+  transform: none;
+}
+
+.home-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2rem;
+  width: min(1180px, 100%);
+  margin: 0 auto 2rem;
+}
+
 .home-header {
-  margin-bottom: 2rem;
-  text-align: center;
+  margin: 0;
+  text-align: left;
+}
+
+.home-section {
+  width: min(1180px, 100%);
+  margin: 0 auto 2rem;
+}
+
+.home-section h2 {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.home-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.7rem;
+}
+
+.home-projects {
+  margin-bottom: 0;
 }
 
 .home-brand {
@@ -1177,17 +1610,16 @@ section:first-child {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 1rem;
-  max-width: 1080px;
-  margin: 0 auto;
 }
 
 .home-create {
+  flex: 0 0 250px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  min-height: 168px;
+  min-height: 132px;
   padding: 1rem;
   border: 2px dashed #c3ccd6;
   border-radius: 14px;
@@ -1215,6 +1647,120 @@ section:first-child {
   font-size: 0.95rem;
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+/* ---- template strip ---- */
+
+.home-template-arrows {
+  display: flex;
+  gap: 6px;
+}
+
+.home-arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #dbe2ea;
+  border-radius: 50%;
+  background: #fff;
+  color: #24313f;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.home-arrow:hover:not(:disabled) {
+  background: #fff7f2;
+  border-color: #ffb08f;
+}
+
+.home-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.template-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
+  padding: 2px 2px 8px;
+  scrollbar-width: none;
+}
+
+.template-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.template-card {
+  flex: 0 0 160px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #dbe2ea;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.template-card:hover {
+  transform: translateY(-2px);
+  border-color: #c6d1de;
+  box-shadow: 0 8px 20px rgba(17, 24, 39, 0.09);
+}
+
+.template-thumb {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  margin-bottom: 2px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(255, 209, 102, 0.34), rgba(179, 50, 127, 0.2));
+}
+
+.template-thumb svg {
+  width: 66px;
+  height: 40px;
+  fill: none;
+  stroke: #7a3b6a;
+  stroke-width: 2;
+  opacity: 0.75;
+}
+
+.template-group {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #8b949e;
+}
+
+.template-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.template-size {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---- saved-panel cards ---- */
@@ -1306,8 +1852,7 @@ section:first-child {
 
 #home-empty {
   max-width: 520px;
-  margin: 1.25rem auto 0;
-  text-align: center;
+  margin: 1rem 0 0;
   font-size: 0.85rem;
   color: var(--muted);
 }
@@ -1329,16 +1874,27 @@ body.home-open #tooltip {
   display: none !important;
 }
 
-/* With no saved panels the create tile stands alone, so centre and enlarge it. */
-#home.no-projects #home-grid {
-  grid-template-columns: 1fr;
-  max-width: 360px;
+@media (max-width: 720px) {
+  .home-top {
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .home-create {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 96px;
+  }
 }
 
-#home.no-projects .home-create {
-  min-height: 200px;
-}
-
-#home.no-projects .home-create-plus {
-  font-size: 3.2rem;
+@media (prefers-reduced-motion: reduce) {
+  #home,
+  #home .home-top,
+  #home .home-section,
+  #splash,
+  .splash-box {
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 1ms !important;
+  }
 }

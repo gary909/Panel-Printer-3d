@@ -436,7 +436,7 @@ export function createParaboloid({ r = 10, h = 20, sides = SEGMENTS, color = 0xe
 const param = (key, label, min, max, step = 0.1, unit = true, def = min) => ({ key, label, min, max, step, unit, def });
 
 export const SHAPE_DEFS = {
-  box: { label: 'Box', factory: createBox, params: [param('w', 'Width', 1, 200, 0.5, true, 20), param('h', 'Height', 1, 200, 0.5, true, 20), param('d', 'Depth', 1, 200, 0.5, true, 20), param('bevel', 'Bevel', 0, 5, 0.1, true, 0), param('steps', 'Steps', 1, 8, 1, false, 3)] },
+  box: { label: 'Box', factory: createBox, params: [param('w', 'Width', 1, 1000, 0.05, true, 20), param('h', 'Height', 1, 1000, 0.05, true, 20), param('d', 'Depth', 1, 1000, 0.05, true, 20), param('bevel', 'Bevel', 0, 5, 0.1, true, 0), param('steps', 'Steps', 1, 8, 1, false, 3)] },
   cylinder: { label: 'Cylinder', factory: createCylinder, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 20), param('sides', 'Sides', 3, 64, 1, false, 48), param('bevel', 'Bevel', 0, 5, 0.1, true, 0)] },
   sphere: { label: 'Sphere', factory: createSphere, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('steps', 'Steps', 3, 64, 1, false, 48)] },
   cone: { label: 'Cone', factory: createCone, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 20), param('sides', 'Sides', 3, 64, 1, false, 48), param('bevel', 'Bevel', 0, 5, 0.1, true, 0)] },

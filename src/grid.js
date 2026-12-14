@@ -36,7 +36,7 @@ function toRgb(hex) {
 }
 
 // Line colours follow the work-plane background so the grid stays legible on
-// both the black default and a light theme.
+// both dark and light work planes.
 export function backgroundIsDark(background) {
   const hex = parseInt(String(background || "#000000").replace("#", ""), 16) || 0;
   const r = ((hex >> 16) & 255) / 255;

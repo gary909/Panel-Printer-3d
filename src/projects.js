@@ -91,6 +91,11 @@ export function listProjects() {
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
+export function getProject(id) {
+  if (!id) return null;
+  return readIndex().find((project) => project.id === id) || null;
+}
+
 export function createProject(name) {
   migrateLegacy();
   const list = readIndex();
@@ -108,7 +113,10 @@ export function createProject(name) {
 }
 
 export function renameProject(id, name) {
-  const list = readIndex().map((project) => (project.id === id ? { ...project, name } : project));
+  const now = Date.now();
+  const list = readIndex().map((project) =>
+    project.id === id ? { ...project, name, updatedAt: now } : project
+  );
   writeIndex(list);
 }
 

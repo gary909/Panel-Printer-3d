@@ -23,9 +23,10 @@ export function playIntro({ instant = false } = {}) {
   return new Promise((resolve) => {
     setTimeout(() => {
       splash.classList.add('hide');
+      // Start fading the launcher in underneath while the splash fades out.
+      resolve();
       setTimeout(() => {
         splash.remove();
-        resolve();
       }, fade);
     }, hold);
   });

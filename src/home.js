@@ -1,4 +1,8 @@
 import { listProjects } from './projects.js';
+import { PANEL_TEMPLATES, formatPanelSize } from './panelPresets.js';
+
+// Keep in step with the #home transition duration in style.css.
+const PAGE_FADE_MS = 280;
 
 function editedLabel(timestamp) {
   if (!timestamp) return 'Never edited';
@@ -24,13 +28,24 @@ const THUMB_SVG =
   '<circle cx="11" cy="21" r="2"/><circle cx="37" cy="21" r="2"/>' +
   '</svg>';
 
-// The project launcher: a grid of saved panels plus the big "Create new Panel"
-// tile. Purely presentational — the editor is wired up through the callbacks.
-export function createHome({ onOpen, onCreate, onDelete }) {
+const TEMPLATE_SVG =
+  '<svg viewBox="0 0 64 40" aria-hidden="true">' +
+  '<rect x="3" y="8" width="58" height="24" rx="3"/>' +
+  '<circle cx="9.5" cy="13" r="1.5"/><circle cx="54.5" cy="13" r="1.5"/>' +
+  '<circle cx="9.5" cy="27" r="1.5"/><circle cx="54.5" cy="27" r="1.5"/>' +
+  '</svg>';
+
+// The project launcher: a create shortcut, a scrollable template strip, and the
+// saved panels. Purely presentational — the editor is wired up through callbacks.
+export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate }) {
   const root = document.getElementById('home');
   const grid = document.getElementById('home-grid');
   const empty = document.getElementById('home-empty');
   const createTile = document.getElementById('home-create');
+  const strip = document.getElementById('template-strip');
+  const prevBtn = document.getElementById('templates-prev');
+  const nextBtn = document.getElementById('templates-next');
+  let hideTimer = null;
 
   function makeCard(project) {
     const card = document.createElement('article');
@@ -65,27 +80,97 @@ export function createHome({ onOpen, onCreate, onDelete }) {
     return card;
   }
 
+  function makeTemplate(template) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'template-card';
+    card.title = `Create a ${template.name} panel`;
+    card.innerHTML =
+      `<span class="template-thumb">${TEMPLATE_SVG}</span>` +
+      '<span class="template-group"></span>' +
+      '<span class="template-name"></span>' +
+      '<span class="template-size"></span>';
+    card.querySelector('.template-group').textContent = template.group;
+    card.querySelector('.template-name').textContent = template.name;
+    card.querySelector('.template-size').textContent = formatPanelSize(template, settings);
+    card.addEventListener('click', () => onTemplate(template));
+    return card;
+  }
+
+  function renderTemplates() {
+    strip.replaceChildren(...PANEL_TEMPLATES.map(makeTemplate));
+    syncTemplateSizes();
+  }
+
+  // Template sizes follow the current units, so refresh them whenever the
+  // launcher is shown (settings may have changed in the editor).
+  function syncTemplateSizes() {
+    const cards = strip.querySelectorAll('.template-card');
+    PANEL_TEMPLATES.forEach((template, index) => {
+      const size = cards[index]?.querySelector('.template-size');
+      if (size) size.textContent = formatPanelSize(template, settings);
+    });
+  }
+
   function render() {
     const projects = listProjects();
     grid.querySelectorAll('.project-card').forEach((card) => card.remove());
     projects.forEach((project) => grid.appendChild(makeCard(project)));
     empty.hidden = projects.length > 0;
-    // With nothing saved, centre and enlarge the "Create new Panel" tile.
-    root.classList.toggle('no-projects', projects.length === 0);
+  }
+
+  function updateArrows() {
+    const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    // Scroll-snap can settle a couple of pixels in from either edge.
+    prevBtn.disabled = strip.scrollLeft <= 4;
+    nextBtn.disabled = strip.scrollLeft >= max - 4;
+  }
+
+  function scrollTemplates(direction) {
+    const amount = Math.max(160, Math.round(strip.clientWidth * 0.8));
+    strip.scrollBy({ left: direction * amount, behavior: 'smooth' });
+  }
+
+  function pageFadeMs() {
+    const reduce =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return reduce ? 0 : PAGE_FADE_MS;
   }
 
   function show() {
+    clearTimeout(hideTimer);
+    hideTimer = null;
     render();
+    syncTemplateSizes();
     root.hidden = false;
     document.body.classList.add('home-open');
+    // Flush the hidden -> displayed state so adding the class fades in rather
+    // than appearing instantly.
+    void root.offsetWidth;
+    root.classList.add('home-visible');
+    updateArrows();
+    requestAnimationFrame(updateArrows);
   }
 
   function hide() {
-    root.hidden = true;
+    if (root.hidden) return;
+    clearTimeout(hideTimer);
+    root.classList.remove('home-visible');
     document.body.classList.remove('home-open');
+    hideTimer = setTimeout(() => {
+      hideTimer = null;
+      root.hidden = true;
+    }, pageFadeMs());
   }
 
   createTile.addEventListener('click', () => onCreate());
+  prevBtn.addEventListener('click', () => scrollTemplates(-1));
+  nextBtn.addEventListener('click', () => scrollTemplates(1));
+  strip.addEventListener('scroll', updateArrows, { passive: true });
+  window.addEventListener('resize', updateArrows);
+
+  renderTemplates();
 
   return { show, hide, refresh: render };
 }
