@@ -2284,10 +2284,13 @@ function drawRulerText(text) {
   }
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(20, 24, 28, 0.9)';
+  ctx.fillStyle = '#ffffff';
   roundedRect(ctx, 4, 4, w - 8, h - 8, 30);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#dbe2ea';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = '#111827';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, w / 2, h / 2 + 2);

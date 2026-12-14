@@ -15,7 +15,7 @@ const TAPE_PX = 2048; // width of a tape's canvas texture
 const MOVE_PX = 26; // move plate size on screen (it sits on the interior diagonal)
 const CLOSE_PX = 18; // close plate size on screen (it sits on the corner)
 const CLOSE_GAP_PX = 34; // delete sits just outside the corner, clear of the move plate
-const MOVE_HOVER = "#4a90d9"; // same accent the rotation handles use
+const MOVE_HOVER = "#ff6a3d"; // same accent the rotation handles use
 const CLOSE_HOVER = "#e05555"; // red, so delete never reads as move
 const START_INSET_MM = 20; // new rulers start this far in from the corner, clear of
 // the "Panel 3D" label that sits there

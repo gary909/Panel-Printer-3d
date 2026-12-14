@@ -50,8 +50,8 @@ export function backgroundIsDark(background) {
 // a white background cannot swallow the controls.
 export function controlInk(background) {
   return backgroundIsDark(background)
-    ? { base: 0xffffff, hover: 0x4a90d9, origin: 0xe05555 }
-    : { base: 0x1b2126, hover: 0x1f6fbe, origin: 0xc0392b };
+    ? { base: 0xffffff, hover: 0xff6a3d, origin: 0xe05555 }
+    : { base: 0x1b2126, hover: 0xff6a3d, origin: 0xc0392b };
 }
 
 function palette(background) {

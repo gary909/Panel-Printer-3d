@@ -6,7 +6,7 @@ const HANDLE_PX = 11;
 const MID_HANDLE_PX = 8; // mid-edge handles are smaller than the corner squares
 const OUTLINE_PX = 1.5;
 const BASE_COLOR = 0xffffff;
-const HOVER_COLOR = 0x4a90d9;
+const HOVER_COLOR = 0xff6a3d;
 const UP = new THREE.Vector3(0, 1, 0);
 const CHIP_H = 128; // chip canvas height in px; the width follows the text
 const CHIP_GAP_PX = 7; // gap between a rod and its chip, in screen pixels
@@ -229,10 +229,13 @@ function drawChip(measure, text) {
     ctx.font = fontFor(px);
   }
   ctx.clearRect(0, 0, w, CHIP_H);
-  ctx.fillStyle = "rgba(20, 24, 28, 0.9)";
+  ctx.fillStyle = "#ffffff";
   roundRect(ctx, 4, 4, w - 8, CHIP_H - 8, 30);
   ctx.fill();
-  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = "#dbe2ea";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = "#111827";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, w / 2, CHIP_H / 2 + 2);

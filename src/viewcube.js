@@ -15,10 +15,10 @@ function makeTexture(label, hover) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = hover ? "#4a90d9" : "#e7ecf2";
+  ctx.fillStyle = hover ? "#ff6a3d" : "#e7ecf2";
   ctx.fillRect(0, 0, 256, 256);
   ctx.lineWidth = 12;
-  ctx.strokeStyle = hover ? "#2f6fb0" : "#b7c1cd";
+  ctx.strokeStyle = hover ? "#f0562f" : "#b7c1cd";
   ctx.strokeRect(6, 6, 244, 244);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
