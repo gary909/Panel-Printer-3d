@@ -68,7 +68,10 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate })
     remove.className = 'project-delete';
     remove.title = 'Delete panel';
     remove.setAttribute('aria-label', `Delete ${project.name || 'panel'}`);
-    remove.textContent = '×';
+    // A drawn cross centers exactly in the circle; the "×" glyph depended on
+    // the font's baseline and read low.
+    remove.innerHTML =
+      '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
     remove.addEventListener('click', (event) => {
       event.stopPropagation();
       const name = project.name || 'this panel';

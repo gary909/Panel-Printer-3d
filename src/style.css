@@ -2047,8 +2047,6 @@ section:first-child {
   border-radius: 50%;
   background: #fee2e2;
   color: #b91c1c;
-  font-size: 16px;
-  line-height: 1;
   cursor: pointer;
   opacity: 0;
   transform: scale(0.9);
@@ -2069,6 +2067,16 @@ section:first-child {
   border-color: #fca5a5;
   color: #991b1b;
   transform: scale(1.05);
+}
+
+.project-delete svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 .project-delete:focus-visible {
