@@ -1,4 +1,4 @@
-// The "Add" panel catalogue: three tabs (Shapes / Holes / Markings) rendered by
+// The "Add" panel catalogue: three tabs (Shapes / Holes / Labels) rendered by
 // ui.js. Icons are inline SVG markup; `kind` tells main.js how to place the item:
 //  - shape:   ordinary parametric shape (work-plane placement)
 //  - hole:    cutter preset (solid = false, auto depth to pass through the panel)
@@ -148,7 +148,7 @@ const MARKINGS = [
 export const ADD_TABS = [
   { id: 'shapes', label: 'Shapes', items: SHAPES },
   { id: 'holes', label: 'Holes', items: HOLES },
-  { id: 'markings', label: 'Markings', items: MARKINGS },
+  { id: 'markings', label: 'Labels', items: MARKINGS },
 ];
 
 const ADD_ITEMS = new Map(ADD_TABS.flatMap((tab) => tab.items.map((item) => [item.id, item])));
