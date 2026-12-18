@@ -16,6 +16,7 @@ export const PANEL_PRESET_GROUPS = [
     label: 'Rack panels',
     columns: 3,
     fitGrid: true,
+    rack: true,
     presets: [
       { name: '19″ · 1U', w: 482.6, h: 5, d: 44.45 },
       { name: '19″ · 2U', w: 482.6, h: 5, d: 88.9 },
@@ -36,6 +37,7 @@ export const PANEL_TEMPLATES = PANEL_PRESET_GROUPS.flatMap((group) =>
     ...preset,
     group: group.label,
     fitGrid: group.fitGrid === true,
+    rack: group.rack === true,
   }))
 );
 

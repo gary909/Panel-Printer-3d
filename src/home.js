@@ -1,6 +1,7 @@
 import { listProjects } from './projects.js';
 import { getProjectThumbnail } from './thumbnails.js';
 import { PANEL_TEMPLATES, formatPanelSize } from './panelPresets.js';
+import { rackEarSlots } from './rackEarLayout.js';
 
 // Keep in step with the #home transition duration in style.css.
 const PAGE_FADE_MS = 280;
@@ -37,7 +38,7 @@ const TEMPLATE_MAX_H = 40;
 // Proportion-accurate top-down silhouette of a blank template panel, fitted
 // inside the thumbnail viewBox. Wide rack units read as thin bars, taller units
 // fill more height, and generic panels show their own aspect ratio.
-function templatePreview(template) {
+function templatePreview(template, index = 0) {
   const w = Math.max(1, Number(template.w) || 1);
   const d = Math.max(1, Number(template.d) || 1);
   const scale = Math.min(TEMPLATE_MAX_W / w, TEMPLATE_MAX_H / d);
@@ -46,10 +47,42 @@ function templatePreview(template) {
   const x = (TEMPLATE_VIEW_W - pw) / 2;
   const y = (TEMPLATE_VIEW_H - ph) / 2;
   const rx = Math.max(1.2, Math.min(4, Math.min(pw, ph) * 0.14));
+
+  let defs = '';
+  let maskAttr = '';
+  if (template.rack) {
+    const slots = rackEarSlots({ w, d });
+    if (slots.length) {
+      const maskId = `template-ear-cutouts-${index}`;
+      const cutouts = slots
+        .map((slot) => {
+          const cx = x + (slot.x + w / 2) * scale;
+          const cy = y + (slot.z + d / 2) * scale;
+          // Keep the tiny 1U slot readable in the thumbnail while keeping
+          // the layout proportional.
+          const rw = Math.max(slot.w * scale, 2);
+          const rh = Math.max(slot.d * scale, 2.4);
+          return (
+            `<rect x="${(cx - rw / 2).toFixed(2)}" y="${(cy - rh / 2).toFixed(2)}" ` +
+            `width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" rx="${(rw / 2).toFixed(2)}" fill="#000"/>`
+          );
+        })
+        .join('');
+      defs =
+        `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" ` +
+        `width="${TEMPLATE_VIEW_W}" height="${TEMPLATE_VIEW_H}">` +
+        `<rect x="${(x - 2).toFixed(2)}" y="${(y - 2).toFixed(2)}" ` +
+        `width="${(pw + 4).toFixed(2)}" height="${(ph + 4).toFixed(2)}" fill="#fff"/>` +
+        `${cutouts}</mask></defs>`;
+      maskAttr = ` mask="url(#${maskId})"`;
+    }
+  }
+
   return (
     `<svg viewBox="0 0 ${TEMPLATE_VIEW_W} ${TEMPLATE_VIEW_H}" aria-hidden="true" focusable="false">` +
+    defs +
     `<rect class="template-panel" x="${x.toFixed(2)}" y="${y.toFixed(2)}" ` +
-    `width="${pw.toFixed(2)}" height="${ph.toFixed(2)}" rx="${rx.toFixed(2)}"/>` +
+    `width="${pw.toFixed(2)}" height="${ph.toFixed(2)}" rx="${rx.toFixed(2)}"${maskAttr}/>` +
     '</svg>'
   );
 }
@@ -120,13 +153,13 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate })
     return card;
   }
 
-  function makeTemplate(template) {
+  function makeTemplate(template, index) {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'template-card';
     card.title = `Create a ${template.name} panel`;
     card.innerHTML =
-      `<span class="template-thumb">${templatePreview(template)}</span>` +
+      `<span class="template-thumb">${templatePreview(template, index)}</span>` +
       '<span class="template-group"></span>' +
       '<span class="template-name"></span>' +
       '<span class="template-size"></span>';
@@ -138,7 +171,7 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate })
   }
 
   function renderTemplates() {
-    strip.replaceChildren(...PANEL_TEMPLATES.map(makeTemplate));
+    strip.replaceChildren(...PANEL_TEMPLATES.map((template, index) => makeTemplate(template, index)));
     syncTemplateSizes();
   }
 

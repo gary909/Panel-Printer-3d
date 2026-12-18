@@ -3331,7 +3331,11 @@ async function createPanelFromTemplate(template) {
   }
   const entry = createProject();
   if (!(await openProject(entry.id))) return;
-  const panel = addShape('box', { w: template.w, h: template.h, d: template.d }, { mainPanel: true });
+  const panel = addShape(
+    template.rack ? 'rackPanel' : 'box',
+    { w: template.w, h: template.h, d: template.d },
+    { mainPanel: true }
+  );
   enterPanelPlanView(panel);
 }
 

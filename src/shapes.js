@@ -3,6 +3,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createReferenceImage, applyReferenceMaterial } from './reference.js';
 import { subtractGeometries } from './booleans.js';
 import { createSectionBox, createPotMarking, createSliderMarking } from './markings.js';
+import {
+  rackEarSlots,
+  RACK_EAR_INSET,
+  RACK_SLOT_WIDTH,
+  RACK_SLOT_LENGTH,
+} from './rackEarLayout.js';
 
 const SEGMENTS = 48;
 
@@ -122,6 +128,71 @@ export function createBox({ w = 20, h = 20, d = 20, bevel = 0, steps = 3, color 
     : new THREE.BoxGeometry(w, h, d);
   const mesh = build(geometry, color, 'box', { w, h, d, bevel, steps: seg });
   mesh.position.y = h / 2;
+  return mesh;
+}
+
+// Vertical obround (stadium) through-cutter for one rack ear slot, centred on
+// y = 0 and extruded well past both panel faces so the subtraction is clean.
+function rackSlotCutterGeometry(slotW, slotLength, height) {
+  const width = Math.max(0.5, slotW);
+  const length = Math.max(width, slotLength);
+  const r = width / 2;
+  const cy = length / 2 - r;
+  const points = [];
+  const steps = 6;
+  for (let i = 0; i <= steps; i += 1) {
+    const a = (Math.PI * i) / steps;
+    points.push(new THREE.Vector2(Math.cos(a) * r, cy + Math.sin(a) * r));
+  }
+  for (let i = 0; i <= steps; i += 1) {
+    const a = Math.PI + (Math.PI * i) / steps;
+    points.push(new THREE.Vector2(Math.cos(a) * r, -cy + Math.sin(a) * r));
+  }
+  const shape = new THREE.Shape(points);
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: false,
+    curveSegments: 1,
+  });
+  // Extrude runs along +Z; lay it along +Y and centre on y = 0.
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(0, -height / 2, 0);
+  return geometry;
+}
+
+export function createRackPanel({
+  w = 482.6,
+  h = 5,
+  d = 44.45,
+  inset = RACK_EAR_INSET,
+  slotW = RACK_SLOT_WIDTH,
+  slotH = RACK_SLOT_LENGTH,
+  color = 0x4a90d9,
+} = {}) {
+  const width = Math.max(2, w);
+  const thick = Math.max(0.5, h);
+  const depth = Math.max(2, d);
+  const slots = rackEarSlots({ w: width, d: depth, inset, slotW, slotH });
+  let geometry = new THREE.BoxGeometry(width, thick, depth);
+  for (const slot of slots) {
+    const cutter = rackSlotCutterGeometry(slot.w, slot.d, thick + 4);
+    cutter.translate(slot.x, 0, slot.z);
+    const next = subtractGeometries(geometry, cutter);
+    geometry.dispose();
+    cutter.dispose();
+    geometry = next;
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const mesh = build(geometry, color, 'rackPanel', {
+    w: width,
+    h: thick,
+    d: depth,
+    inset,
+    slotW,
+    slotH,
+  });
+  mesh.position.y = thick / 2;
   return mesh;
 }
 
@@ -448,6 +519,7 @@ const numbersParam = () => ({
 
 export const SHAPE_DEFS = {
   box: { label: 'Box', factory: createBox, params: [param('w', 'Width', 1, 1000, 0.05, true, 20), param('h', 'Height', 1, 1000, 0.05, true, 20), param('d', 'Depth', 1, 1000, 0.05, true, 20), param('bevel', 'Bevel', 0, 5, 0.1, true, 0), param('steps', 'Steps', 1, 8, 1, false, 3)] },
+  rackPanel: { label: 'Rack panel', factory: createRackPanel, params: [param('w', 'Width', 20, 1000, 0.05, true, 482.6), param('h', 'Height', 1, 100, 0.1, true, 5), param('d', 'Depth', 10, 500, 0.05, true, 44.45), param('inset', 'Ear inset', 2, 50, 0.5, true, 8.75), param('slotW', 'Slot width', 1, 30, 0.5, true, 7), param('slotH', 'Slot length', 1, 50, 0.5, true, 9)] },
   cylinder: { label: 'Cylinder', factory: createCylinder, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 20), param('sides', 'Sides', 3, 64, 1, false, 48), param('bevel', 'Bevel', 0, 5, 0.1, true, 0)] },
   sphere: { label: 'Sphere', factory: createSphere, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('steps', 'Steps', 3, 64, 1, false, 48)] },
   cone: { label: 'Cone', factory: createCone, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 20), param('sides', 'Sides', 3, 64, 1, false, 48), param('bevel', 'Bevel', 0, 5, 0.1, true, 0)] },
@@ -525,6 +597,7 @@ export function bakeScaleIntoParams(mesh) {
 
   switch (mesh.userData.shapeType) {
     case 'box':
+    case 'rackPanel':
     case 'wedge':
     case 'roof':
     case 'roundedroof':
@@ -532,6 +605,11 @@ export function bakeScaleIntoParams(mesh) {
       mul('h', s.y);
       mul('d', s.z);
       mul('bevel', (s.x + s.y + s.z) / 3);
+      if (mesh.userData.shapeType === 'rackPanel') {
+        mul('inset', s.x);
+        mul('slotW', s.x);
+        mul('slotH', s.z);
+      }
       break;
     case 'cylinder':
     case 'cone':
