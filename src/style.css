@@ -1807,21 +1807,23 @@ section:first-child {
 .splash-status {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   min-height: 1.2em;
   margin-top: 0.75rem;
   font-family: ui-monospace, 'Source Code Pro', monospace;
-  font-size: 0.82rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 0.74rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
   line-height: 1.2;
+  text-align: left;
 }
 
 .splash-status-line {
   display: block;
   max-width: 100%;
   overflow: hidden;
-  color: #99a3af;
+  color: #b0b9c4;
+  text-align: left;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
