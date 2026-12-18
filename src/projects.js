@@ -238,6 +238,22 @@ export function deleteProject(id) {
   if (getActiveProjectId() === id) setActiveProjectId(null);
 }
 
+// Raw scene JSON for lightweight read-only consumers (e.g. launcher
+// thumbnails). Unlike loadProjectScene this never deserializes, migrates or
+// touches the read-only bookkeeping.
+export async function readProjectSceneRaw(id) {
+  if (!id) return null;
+  try {
+    if (fileStore) {
+      await writeChain;
+      return await fileStore.readScene(id);
+    }
+    return localStorage.getItem(sceneKey(id));
+  } catch {
+    return null;
+  }
+}
+
 // Load a project's scene. The result reports whether its stored blob may be
 // written back: `{ objects, readOnly, reason, newerVersion }`. A blob written
 // by a newer app version (`reason: 'newer'`) or one that fails to parse/read

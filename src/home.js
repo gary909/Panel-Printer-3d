@@ -1,4 +1,5 @@
 import { listProjects } from './projects.js';
+import { getProjectThumbnail } from './thumbnails.js';
 import { PANEL_TEMPLATES, formatPanelSize } from './panelPresets.js';
 
 // Keep in step with the #home transition duration in style.css.
@@ -62,6 +63,24 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate })
     open.querySelector('.project-meta').textContent =
       `${countLabel(project.shapeCount)} · ${editedLabel(project.updatedAt)}`;
     open.addEventListener('click', () => onOpen(project.id));
+
+    // Replace the placeholder with the real 2D top-down preview once rendered;
+    // empty/unreadable projects keep the placeholder. The warm gradient stays
+    // behind both because the preview is transparent outside the shapes.
+    const thumb = open.querySelector('.project-thumb');
+    getProjectThumbnail(project)
+      .then((url) => {
+        if (!url || !card.isConnected) return;
+        const img = new Image();
+        img.className = 'project-preview';
+        img.alt = '';
+        img.decoding = 'async';
+        img.onload = () => {
+          if (card.isConnected) thumb.replaceChildren(img);
+        };
+        img.src = url;
+      })
+      .catch(() => {});
 
     const remove = document.createElement('button');
     remove.type = 'button';

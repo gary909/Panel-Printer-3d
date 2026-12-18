@@ -2123,6 +2123,7 @@ section:first-child {
   display: grid;
   place-items: center;
   height: 84px;
+  overflow: hidden;
   border-radius: 9px;
   background: linear-gradient(135deg, rgba(255, 209, 102, 0.38), rgba(179, 50, 127, 0.26));
 }
@@ -2134,6 +2135,17 @@ section:first-child {
   stroke: #7a3b6a;
   stroke-width: 2;
   opacity: 0.75;
+}
+
+.project-preview {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(100% - 20px);
+  max-height: 70px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(17, 24, 39, 0.12));
 }
 
 .project-name {
