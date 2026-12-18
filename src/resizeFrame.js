@@ -31,7 +31,7 @@ function makeHandleTexture() {
 // One dimension readout: a thin rod spanning a single edge plus a label chip at
 // its midpoint. The frame owns two of these so width and depth each get their
 // own chip on their own edge line instead of sharing one combined label.
-function createMeasure() {
+export function createMeasure() {
   const group = new THREE.Group();
   group.visible = false;
 
@@ -272,7 +272,7 @@ function chipDirection(camera, from, to, mid, centre, viewportWidth, viewportHei
   return right.multiplyScalar(px).addScaledVector(up, py).normalize();
 }
 
-function layoutMeasure(measure, spec, camera, viewportWidth, viewportHeight, centre) {
+export function layoutMeasure(measure, spec, camera, viewportWidth, viewportHeight, centre) {
   const { text, gapAxis, level, outsetPx } = spec;
   const from = spec.from.clone();
   const to = spec.to.clone();

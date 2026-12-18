@@ -35,6 +35,7 @@ export function createUI({
   onCopy,
   onPaste,
   onTransformField,
+  onToggleMainPanel,
 }) {
   const inspectorEmpty = document.getElementById('inspector-empty');
   const inspectorBody = document.getElementById('inspector-body');
@@ -43,6 +44,8 @@ export function createUI({
   const colorInput = document.getElementById('color');
   const holeInput = document.getElementById('hole');
   const transparentInput = document.getElementById('transparent');
+  const mainPanelInput = document.getElementById('main-panel');
+  const mainPanelRow = document.getElementById('main-panel-row');
   const snapSelect = document.getElementById('snap');
   const deleteBtn = document.getElementById('delete');
   const unionBtn = document.getElementById('union');
@@ -112,6 +115,7 @@ export function createUI({
   colorInput.addEventListener('change', onColorCommit);
   holeInput.addEventListener('change', () => onToggleHole(holeInput.checked));
   transparentInput.addEventListener('change', () => onToggleTransparent(transparentInput.checked));
+  mainPanelInput?.addEventListener('change', () => onToggleMainPanel?.(mainPanelInput.checked));
   deleteBtn.addEventListener('click', onDelete);
 
   undoBtn.addEventListener('click', onUndo);
@@ -438,6 +442,12 @@ export function createUI({
     if (referenceControls) referenceControls.hidden = reference === false;
     if (referenceImageBlock) referenceImageBlock.hidden = reference === false;
     shapeOnlyRows.forEach((row) => { row.hidden = reference; });
+    // A project has at most one main panel, so the row only shows for a single
+    // selection (reference images are covered by the shape-only rows above).
+    if (mainPanelRow) mainPanelRow.hidden = reference || sel.length !== 1;
+    if (mainPanelInput) {
+      mainPanelInput.checked = Boolean(primary && primary.userData && primary.userData.mainPanel === true);
+    }
     if (reference) {
       const params = primary.userData.params || {};
       referenceAspect.checked = params.aspect !== false;

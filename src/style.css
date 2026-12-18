@@ -1143,6 +1143,19 @@ section:first-child {
   display: none;
 }
 
+.panel-main-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.panel-main-row .hint {
+  margin: 0;
+  font-size: 11px;
+}
+
 .panel-presets-label {
   display: block;
   margin: 14px 0 6px;

@@ -40,6 +40,10 @@ export function createInteraction({
   onRulerDragMove,
   onRulerDragEnd,
   pickPreferred,
+  isPlacing,
+  onPlacementMove,
+  onPlacementConfirm,
+  onPlacementCancel,
 }) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -104,6 +108,16 @@ export function createInteraction({
   function onPointerMove(event) {
     if (frameDrag !== null || bodyDrag !== null || rulerDrag !== null) return; // drags are tracked on the window
     updatePointer(event);
+    if (isPlacing?.()) {
+      // The placement ghost owns the pointer: no hover picking or grab cursors.
+      if (hovered !== null) {
+        hovered = null;
+        applyHighlight();
+      }
+      renderer.domElement.style.cursor = "crosshair";
+      onPlacementMove?.(raycaster, event);
+      return;
+    }
     const handle = pickFrameHandle ? pickFrameHandle(raycaster) : null;
     if (handle !== hoveredHandle) {
       hoveredHandle = handle;
@@ -165,7 +179,7 @@ export function createInteraction({
   // Frame handles win over the gizmo: this capture-phase handler runs before the
   // canvas listeners, and stopping propagation keeps TransformControls out of it.
   window.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || frameDrag !== null) return;
+    if (event.button !== 0 || frameDrag !== null || isPlacing?.()) return;
     if (event.target !== renderer.domElement) return;
     updatePointer(event);
     const handle = pickFrameHandle ? pickFrameHandle(raycaster) : null;
@@ -192,6 +206,7 @@ export function createInteraction({
     pointerDownOnCanvas = true;
     downX = event.clientX;
     downY = event.clientY;
+    if (isPlacing?.()) return; // a click commits the placement on pointer up
     // Grab the shape under the cursor: pressing and moving slides it across the
     // floor. The owner decides whether it wants the drag (locked shapes, gizmo
     // arms and Shift all refuse).
@@ -237,6 +252,10 @@ export function createInteraction({
     if (Math.hypot(event.clientX - downX, event.clientY - downY) > CLICK_THRESHOLD_PX) {
       return;
     }
+    if (isPlacing?.()) {
+      onPlacementConfirm?.(event);
+      return;
+    }
     const mesh = pick(event);
     select(mesh, event.shiftKey);
   }
@@ -250,6 +269,15 @@ export function createInteraction({
     // The project launcher owns the screen at startup: keep scene shortcuts
     // (delete, tool keys, nudge…) from firing behind it.
     if (document.body.classList.contains('home-open')) return;
+
+    // While a shape is being placed, Escape cancels and other shortcuts wait.
+    if (isPlacing?.()) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onPlacementCancel?.();
+      }
+      return;
+    }
 
     const mod = event.metaKey || event.ctrlKey;
     if (mod && (event.key === 'z' || event.key === 'Z')) {

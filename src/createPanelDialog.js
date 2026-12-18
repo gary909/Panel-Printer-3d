@@ -22,6 +22,7 @@ export function createPanelDialog({ settings, onSettingsChange, onCreate }) {
   const warning = document.getElementById('panel-size-warning');
   const confirmBtn = document.getElementById('create-panel-confirm');
   const cancelBtn = document.getElementById('create-panel-cancel');
+  const mainPanelInput = document.getElementById('panel-main-panel');
   const unitsSelect = document.getElementById('panel-units');
   const fields = {
     w: document.getElementById('panel-width'),
@@ -117,11 +118,12 @@ export function createPanelDialog({ settings, onSettingsChange, onCreate }) {
     // conversion rounding cannot nudge a preset size.
     if (!readFields()) return;
     close();
-    onCreate({ ...values });
+    onCreate({ ...values }, mainPanelInput ? mainPanelInput.checked : true);
   }
 
   function open() {
     syncUnitUi();
+    if (mainPanelInput) mainPanelInput.checked = true; // new project: the panel is the main panel
     modal.classList.add('show');
     fields.w.focus();
     fields.w.select();

@@ -40,6 +40,7 @@ function objectToJSON(object) {
       shapeType: object.userData.shapeType ?? 'combined',
       params: object.userData.params ?? null,
       locked: object.userData.locked === true,
+      mainPanel: object.userData.mainPanel === true,
       turnY: object.userData.turnY ?? 0,
       turnX: object.userData.turnX ?? 0,
       turnZ: object.userData.turnZ ?? 0,
@@ -50,11 +51,12 @@ function objectToJSON(object) {
     kind: 'group',
     matrix: object.matrix.toArray(),
     locked: object.userData.locked === true,
+    mainPanel: object.userData.mainPanel === true,
     children: object.children.map(objectToJSON),
   };
 }
 
-export const SCENE_VERSION = 1;
+export const SCENE_VERSION = 2;
 
 export function serializeScene(shapes) {
   return JSON.stringify({ version: SCENE_VERSION, objects: shapes.map(objectToJSON) });
@@ -75,7 +77,25 @@ export function sceneVersion(jsonString) {
 // FROM. Each entry returns the data for the next version. Adding a breaking
 // format change means bumping SCENE_VERSION and registering its migration here
 // so older saved projects keep loading.
-const SCENE_MIGRATIONS = {};
+const SCENE_MIGRATIONS = {
+  // v2 flags the main panel explicitly. Projects saved before the flag existed
+  // get their first solid shape (the panel they were started from) marked.
+  1: (data) => {
+    const objects = Array.isArray(data.objects) ? data.objects : [];
+    let marked = false;
+    const visit = (entry) => {
+      if (marked || !entry) return;
+      if (entry.kind === 'mesh' && entry.shapeType !== 'reference') {
+        entry.mainPanel = true;
+        marked = true;
+        return;
+      }
+      if (Array.isArray(entry.children)) entry.children.forEach(visit);
+    };
+    objects.forEach(visit);
+    return { ...data, version: 2, objects };
+  },
+};
 
 function migrateScene(data, fromVersion) {
   let migrated = data;
@@ -113,6 +133,7 @@ function objectFromJSON(json) {
       shapeType: json.shapeType ?? 'combined',
       params: json.params ?? null,
       locked: json.locked === true,
+      mainPanel: json.mainPanel === true,
       turnY: json.turnY ?? 0,
       turnX: json.turnX ?? 0,
       turnZ: json.turnZ ?? 0,
@@ -121,6 +142,7 @@ function objectFromJSON(json) {
   }
   const group = new THREE.Group();
   group.userData.locked = json.locked === true;
+  group.userData.mainPanel = json.mainPanel === true;
   group.matrix.fromArray(json.matrix);
   group.matrix.decompose(group.position, group.quaternion, group.scale);
   group.rotation.setFromQuaternion(group.quaternion);

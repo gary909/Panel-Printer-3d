@@ -21,6 +21,7 @@ import { createResizeFrame, updateResizeFrame, pickResizeHandle, setHoveredResiz
 import { unionBounds, cornerPoints, cornerTarget, heightTarget, applyCornerScale, applyHeightScale, resetSnapshots, EDGE_HANDLES, edgeTarget } from './selectionResize.js';
 import { createRotationHandles, updateRotationHandles, pickRotationHandle, setHoveredRotationHandle, setRotationHandlesInk } from './rotationHandles.js';
 import { createRuler } from './ruler.js';
+import { createPlacementGuide } from './placementGuide.js';
 import { yawAngle, snapAngle, applyRotation, restoreRotations } from './selectionRotate.js';
 import { createInteraction } from './interaction.js';
 import { createUI, createSettingsPanel, initTooltips } from './ui.js';
@@ -85,6 +86,11 @@ scene.add(rotationHandles.group);
 // step and a way to hit the floor plane.
 const ruler = createRuler({ getSnap: () => state.snap, floorPoint: horizontalPoint });
 scene.add(ruler.group);
+
+// Live coordinate guide shown while placing a shape: rulers along the main
+// panel's top and left edges plus X/Y readouts linked to the ghost.
+const placementGuide = createPlacementGuide();
+scene.add(placementGuide.group);
 
 // Text labels printed flat on the grid (scale with the grid, hide with it).
 const GRID_LABEL_W = 6; // base plane width (world units, before grid scaling)
@@ -488,7 +494,7 @@ const exporter = createExporter({ getState: () => state, getMeshes });
 const ui = createUI({
   state,
   settings,
-  onAdd: addShape,
+  onAdd: onToolbarAdd,
   onScale,
   onScaleCommit,
   onColor,
@@ -515,6 +521,7 @@ const ui = createUI({
   onCopy: copySelected,
   onPaste: pasteClipboard,
   onTransformField,
+  onToggleMainPanel,
 });
 
 // Nothing lit at start: the object's own squares and arrows are the default UI.
@@ -567,6 +574,11 @@ const interaction = createInteraction({
   // A shape that was just created is drawn on top, so pressing it should grab it
   // rather than whatever it happens to be sitting inside.
   pickPreferred: () => freshObjects,
+  // Placement mode routes pointer presses/clicks to the ghost instead.
+  isPlacing: () => placement !== null,
+  onPlacementMove: (raycaster, event) => updatePlacementFromEvent(event),
+  onPlacementConfirm: confirmPlacement,
+  onPlacementCancel: cancelPlacement,
 });
 
 transformControls.addEventListener('dragging-changed', (event) => {
@@ -635,13 +647,8 @@ transformControls.addEventListener('mouseUp', () => {
 
 // ---- shape management -------------------------------------------------------
 
-function addShape(type, params) {
-  if (type === 'text') {
-    addTextShape();
-    return;
-  }
-
-  const mesh = SHAPE_FACTORIES[type](params);
+function commitShape(mesh, options = {}) {
+  if (options.mainPanel) mesh.userData.mainPanel = true;
   scene.add(mesh);
   state.shapes.push(mesh);
   applyOnTopGhosts();
@@ -652,17 +659,329 @@ function addShape(type, params) {
   scheduleSave();
 }
 
+function addShape(type, params, options) {
+  if (type === 'text') {
+    addTextShape();
+    return;
+  }
+  commitShape(SHAPE_FACTORIES[type](params), options);
+}
+
 async function addTextShape() {
   const text = window.prompt('Text to add', 'Panel 3D');
   if (!text || !text.trim()) return;
   const mesh = await createTextMesh(text.trim(), DEFAULT_TEXT_PARAMS);
+  beginPlacement(mesh, 'text', DEFAULT_TEXT_PARAMS, true);
+}
+
+// ---- shape placement (Tinkercad-style) --------------------------------------
+// Clicking a shape in the palette starts placement mode: a translucent ghost
+// follows the pointer across the work plane and the next click drops the real
+// shape there. The ghost lives outside `state.shapes`, so selection, booleans,
+// exports and saves never see it.
+const PLACEMENT_BUTTONS = Array.from(document.querySelectorAll('#toolbar .shape'));
+let placement = null;
+const placementRaycaster = new THREE.Raycaster();
+const placementPointer = new THREE.Vector2();
+
+function setPlacingButton(type) {
+  PLACEMENT_BUTTONS.forEach((btn) => {
+    const active = type !== null && btn.dataset.shape === type;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-pressed', 'true');
+    else btn.removeAttribute('aria-pressed');
+  });
+}
+
+// Temporarily swap the ghost's materials for the see-through "fresh shape" look
+// the editor already uses, keeping the originals so the mesh can be restored
+// (text reuses its ghost as the committed shape).
+function paintPlacementGhost(ghost, originals) {
+  ghost.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    const original = mesh.material;
+    const preview = Array.isArray(original) ? original.map((m) => m.clone()) : original.clone();
+    (Array.isArray(preview) ? preview : [preview]).forEach((mat) => {
+      mat.transparent = true;
+      mat.opacity = Math.min(FRESH_OPACITY, typeof mat.opacity === 'number' ? mat.opacity : 1);
+      mat.depthTest = false; // stay visible over existing shapes
+      mat.depthWrite = false;
+      mat.needsUpdate = true;
+    });
+    originals.set(mesh, {
+      material: original,
+      castShadow: mesh.castShadow,
+      receiveShadow: mesh.receiveShadow,
+      renderOrder: mesh.renderOrder,
+    });
+    mesh.material = preview;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = FRESH_RENDER_ORDER;
+  });
+}
+
+function restorePlacementGhost(ghost, originals) {
+  originals.forEach((saved, mesh) => {
+    const preview = mesh.material;
+    (Array.isArray(preview) ? preview : [preview]).forEach((m) => m.dispose());
+    mesh.material = saved.material;
+    mesh.castShadow = saved.castShadow;
+    mesh.receiveShadow = saved.receiveShadow;
+    mesh.renderOrder = saved.renderOrder;
+  });
+  originals.clear();
+}
+
+// Frees a mesh's own geometry and materials (a ghost that is not committed).
+function disposeMeshResources(object) {
+  object.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    if (mesh.geometry) mesh.geometry.dispose();
+    const material = mesh.material;
+    if (Array.isArray(material)) material.forEach((m) => m.dispose());
+    else if (material) material.dispose();
+  });
+}
+
+function beginPlacement(mesh, type, params, reuseGhost) {
+  cancelPlacement();
+  interaction.setSelected([]);
+  const originals = new Map();
+  paintPlacementGhost(mesh, originals);
+  mesh.visible = false;
   scene.add(mesh);
-  state.shapes.push(mesh);
-  applyOnTopGhosts();
-  interaction.setSelected([mesh]);
-  markFreshShapes([mesh]);
-  history.push(commandAdd(mesh));
-  updateHistoryUI();
+  placement = { type, params, ghost: mesh, originals, reuseGhost, pointer: null, inside: false, positioned: false };
+  renderer.domElement.style.cursor = 'crosshair';
+  setPlacingButton(type);
+}
+
+function beginShapePlacement(type, params) {
+  beginPlacement(SHAPE_FACTORIES[type](params), type, params, false);
+}
+
+// Palette button handler: shapes are placed on the work plane with a click,
+// while the panel dialog and template flows keep adding straight away.
+function onToolbarAdd(type) {
+  if (type === 'text') {
+    addTextShape();
+    return;
+  }
+  beginShapePlacement(type);
+}
+
+function repositionPlacementGhost() {
+  if (!placement || !placement.inside || !placement.pointer) return;
+  placementRaycaster.setFromCamera(placementPointer.set(placement.pointer.x, placement.pointer.y), camera);
+  const point = horizontalPoint(placementRaycaster, 0);
+  if (!point) return;
+  const step = state.snap;
+  const snap = (value) => (step > 0 ? Math.round(value / step) * step : value);
+  const halfW = Math.max(1, settings.gridWidth || 200) / 2;
+  const halfL = Math.max(1, settings.gridLength || 200) / 2;
+  const x = Math.max(-halfW, Math.min(halfW, snap(point.x)));
+  const z = Math.max(-halfL, Math.min(halfL, snap(point.z)));
+  placement.ghost.position.set(x, 0, z);
+  placement.ghost.visible = true;
+  placement.positioned = true;
+  showCoordinateGuide(x, z, 'placement');
+}
+
+// Coordinate rulers anchored at the main panel's top-left corner, measured to
+// (x, z). `source` records what is driving the guide ('placement' or 'move') so
+// ending one never hides the other.
+let coordinateGuideSource = null;
+
+function showCoordinateGuide(x, z, source) {
+  const panel = findMainPanel();
+  if (!panel) {
+    hideCoordinateGuide();
+    return;
+  }
+  coordinateGuideSource = source;
+  placementGuide.update({
+    panelBox: objectBox(panel),
+    ghostX: x,
+    ghostZ: z,
+    camera,
+    viewportWidth: renderer.domElement.clientWidth,
+    viewportHeight: renderer.domElement.clientHeight,
+    settings,
+  });
+}
+
+function hideCoordinateGuide() {
+  coordinateGuideSource = null;
+  placementGuide.hide();
+}
+
+// Hides the guide only if it is currently driven by a move gesture, so a
+// placement guide in progress is never touched.
+function clearMoveCoordinateGuide() {
+  if (coordinateGuideSource !== 'move') return;
+  hideCoordinateGuide();
+}
+
+// Shows the guide for the selection being moved (drag, gizmo, nudge, or typed
+// position): the measured point is the selection's centre. Moving the main
+// panel itself (or anything containing it) is skipped — it would only ever
+// measure the panel against its own corner.
+function updateMoveCoordinateGuide() {
+  if (!state.selected.length) {
+    clearMoveCoordinateGuide();
+    return;
+  }
+  const panel = findMainPanel();
+  if (!panel || state.selected.some((object) => hasMainPanelFlag(object))) {
+    clearMoveCoordinateGuide();
+    return;
+  }
+  const box = unionBounds(state.selected);
+  if (box.isEmpty()) {
+    clearMoveCoordinateGuide();
+    return;
+  }
+  const centre = box.getCenter(new THREE.Vector3());
+  showCoordinateGuide(centre.x, centre.z, 'move');
+}
+
+function updatePlacementFromEvent(event) {
+  if (!placement) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const inside =
+    rect.width > 0 &&
+    rect.height > 0 &&
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top &&
+    event.clientY <= rect.bottom;
+  placement.inside = inside;
+  if (!inside) {
+    placement.ghost.visible = false;
+    hideCoordinateGuide();
+    return;
+  }
+  placement.pointer = {
+    x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    y: -((event.clientY - rect.top) / rect.height) * 2 + 1,
+  };
+  repositionPlacementGhost();
+}
+
+function confirmPlacement() {
+  if (!placement || placement.positioned === false) return;
+  const { type, params, ghost, originals, reuseGhost } = placement;
+  const position = ghost.position.clone();
+  placement = null;
+  scene.remove(ghost);
+  restorePlacementGhost(ghost, originals);
+  renderer.domElement.style.cursor = '';
+  setPlacingButton(null);
+  hideCoordinateGuide();
+  let mesh = ghost;
+  if (reuseGhost) {
+    mesh.visible = true;
+  } else {
+    disposeMeshResources(ghost);
+    mesh = SHAPE_FACTORIES[type](params);
+  }
+  // Factories build with the base on y = 0, so only x/z move to the ghost's spot.
+  mesh.position.set(position.x, 0, position.z);
+  commitShape(mesh);
+}
+
+function cancelPlacement() {
+  if (!placement) return;
+  const { ghost, originals } = placement;
+  placement = null;
+  scene.remove(ghost);
+  restorePlacementGhost(ghost, originals);
+  disposeMeshResources(ghost);
+  renderer.domElement.style.cursor = '';
+  setPlacingButton(null);
+  hideCoordinateGuide();
+}
+
+renderer.domElement.addEventListener('pointerleave', () => {
+  if (!placement) return;
+  placement.inside = false;
+  placement.ghost.visible = false;
+  hideCoordinateGuide();
+});
+
+// ---- main panel -------------------------------------------------------------
+// One object per project can be flagged as the main panel: the reference the
+// placement coordinate guide measures from. The flag lives on the actual object
+// (even inside a group) and is persisted with the scene.
+
+function hasMainPanelFlag(object) {
+  let found = false;
+  object.traverse((node) => {
+    if (node.userData && node.userData.mainPanel === true) found = true;
+  });
+  return found;
+}
+
+function findMainPanel() {
+  let found = null;
+  const visit = (object) => {
+    if (found || !object) return;
+    if (object.userData && object.userData.mainPanel === true) {
+      found = object;
+      return;
+    }
+    if (object.children) object.children.forEach(visit);
+  };
+  state.shapes.forEach(visit);
+  return found;
+}
+
+function clearMainPanelFlags(object) {
+  object.traverse((node) => {
+    if (node.userData && node.userData.mainPanel) delete node.userData.mainPanel;
+  });
+}
+
+// Checking sets the flag on `target` and clears every other object (including
+// descendants of a group); unchecking only clears the target.
+function applyMainPanelFlag(target, enabled) {
+  const visit = (node) => {
+    if (node.userData) {
+      if (node === target) {
+        if (enabled) node.userData.mainPanel = true;
+        else delete node.userData.mainPanel;
+      } else if (enabled && node.userData.mainPanel) {
+        delete node.userData.mainPanel;
+      }
+    }
+    if (node.children) node.children.forEach(visit);
+  };
+  state.shapes.forEach(visit);
+}
+
+function onToggleMainPanel(enabled) {
+  if (lockedSelection()) return;
+  if (state.selected.length !== 1) return;
+  const target = state.selected[0];
+  if (target.userData.referenceImage === true) return;
+  const before = [];
+  const snapshot = (node) => {
+    if (node.userData) before.push([node, node.userData.mainPanel === true]);
+    if (node.children) node.children.forEach(snapshot);
+  };
+  state.shapes.forEach(snapshot);
+  applyMainPanelFlag(target, enabled);
+  history.push({
+    undo: () => {
+      before.forEach(([node, had]) => {
+        if (!node.userData) return;
+        if (had) node.userData.mainPanel = true;
+        else delete node.userData.mainPanel;
+      });
+    },
+    redo: () => applyMainPanelFlag(target, enabled),
+  });
+  ui.refresh();
   scheduleSave();
 }
 
@@ -1414,6 +1733,7 @@ function onBoolean(op) {
   if (state.selected.length !== 2) return;
   const [aOrig, bOrig] = state.selected;
   if (aOrig.userData.referenceImage || bOrig.userData.referenceImage) return;
+  const carriesMainPanel = hasMainPanelFlag(aOrig) || hasMainPanelFlag(bOrig);
 
   let a = aOrig;
   let b = bOrig;
@@ -1430,6 +1750,8 @@ function onBoolean(op) {
     result.userData.shapeType = "boolean";
     result.userData.params = recipe;
   }
+  // The boolean replaces its operands, so the main panel flag carries over.
+  if (carriesMainPanel) result.userData.mainPanel = true;
 
   // Free temporary flattened meshes (their geometry is now baked into `result`).
   if (a !== aOrig) {
@@ -1459,6 +1781,7 @@ function duplicateSelected() {
   const clones = objects.map((o) => {
     const c = o.clone(true);
     c.userData.locked = false;
+    clearMainPanelFlags(c);
     c.position.x += state.snap;
     c.position.z += state.snap;
     return c;
@@ -1492,6 +1815,7 @@ function pasteClipboard() {
 
   objects.forEach((o) => {
     o.userData.locked = false;
+    clearMainPanelFlags(o);
     o.position.x += state.snap;
     o.position.z += state.snap;
     scene.add(o);
@@ -1557,11 +1881,13 @@ function onNudge(dx, dz) {
     o.position.x += dx;
     o.position.z += dz;
   });
+  updateMoveCoordinateGuide();
   scheduleSave();
 }
 
 function onNudgeEnd() {
   if (!nudgeGesture) return;
+  clearMoveCoordinateGuide();
   const entries = [...nudgeGesture.entries()];
   nudgeGesture = null;
 
@@ -1735,6 +2061,7 @@ function onTransformField(axis, valueMm, committed) {
   }
   updateMeasure();
   ui.refresh();
+  if (!isSize && (axis === "x" || axis === "z")) updateMoveCoordinateGuide();
   if (committed) commitTransformGesture();
 }
 
@@ -1769,6 +2096,7 @@ function commitTransformGesture() {
   syncGizmo();
   ui.refresh();
   updateMeasure();
+  clearMoveCoordinateGuide();
   scheduleSave();
 }
 
@@ -1840,7 +2168,10 @@ function updateFrameFromSelection() {
   if (activeHandle && box && selected) showHandleRuler(activeHandle, box);
   // Always keep the angle chip live while a rotation drag is running.
   if (frameDrag && frameDrag.rotate) showRotationReadout(frameDrag.box);
-  if (selected === false) renderer.domElement.style.cursor = "";
+  // Placement owns the cursor while active; otherwise clearing the selection
+  // hands it back to normal hover picking.
+  if (placement) renderer.domElement.style.cursor = "crosshair";
+  else if (selected === false) renderer.domElement.style.cursor = "";
 }
 
 function showHandleRuler(id, box) {
@@ -2335,6 +2666,7 @@ function updateRuler() {
     moveGroup.visible = false;
     rotateGroup.visible = false;
     scaleGroup.visible = false;
+    clearMoveCoordinateGuide();
     return;
   }
 
@@ -2342,9 +2674,14 @@ function updateRuler() {
   rotateGroup.visible = gesture.mode === 'rotate';
   scaleGroup.visible = gesture.mode === 'scale';
 
-  if (gesture.mode === 'translate') updateMoveRuler(object);
-  else if (gesture.mode === 'rotate') updateRotateRuler(object);
-  else if (gesture.mode === 'scale') updateScaleRuler(object);
+  if (gesture.mode === 'translate') {
+    updateMoveRuler(object);
+    updateMoveCoordinateGuide();
+  } else {
+    clearMoveCoordinateGuide();
+    if (gesture.mode === 'rotate') updateRotateRuler(object);
+    else if (gesture.mode === 'scale') updateScaleRuler(object);
+  }
 }
 
 // Move: a line from the start point to the current position, with a distance chip.
@@ -2679,6 +3016,8 @@ const saveAsBtn = document.getElementById('save-as');
 const saveFeedbackTimers = new WeakMap();
 
 function clearScene() {
+  cancelPlacement();
+  hideCoordinateGuide();
   [...state.shapes].forEach(removeShape);
   state.shapes.length = 0;
   interaction.setSelected([]);
@@ -2735,7 +3074,7 @@ async function createPanelFromTemplate(template) {
   }
   const entry = createProject();
   if (!(await openProject(entry.id))) return;
-  addShape('box', { w: template.w, h: template.h, d: template.d });
+  addShape('box', { w: template.w, h: template.h, d: template.d }, { mainPanel: true });
   fitView();
 }
 
@@ -2807,6 +3146,8 @@ function saveProjectAs(name) {
 }
 
 function goHome() {
+  cancelPlacement();
+  hideCoordinateGuide();
   commitProjectName();
   flushSave();
   interaction.setSelected([]);
@@ -2844,8 +3185,8 @@ const saveAsDialog = createSaveAsDialog({ onSave: saveProjectAs });
 const panelDialog = createPanelDialog({
   settings,
   onSettingsChange: updateSetting,
-  onCreate: (params) => {
-    addShape('box', params);
+  onCreate: (params, mainPanel) => {
+    addShape('box', params, { mainPanel: mainPanel !== false });
     // Frame the new panel: rack sizes are larger than the default work grid.
     fitView();
   },
@@ -2906,6 +3247,8 @@ function animate() {
   updateMeasure();
   // Ruler plates keep a constant size on screen.
   ruler.update(camera, renderer.domElement.clientHeight);
+  // Keeps the placement ghost pinned under the pointer while the camera moves.
+  if (placement) repositionPlacementGhost();
   viewCube.update();
   renderer.render(scene, camera);
 }

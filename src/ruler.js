@@ -10,7 +10,7 @@ import { worldPerPixel } from "./screenScale.js";
 // pointer events.
 
 const PLANE_Y = 0.05; // sits just clear of the grid plane at y = 0.02
-const TAPE_WIDTH = 7; // strip thickness in world units (mm)
+export const TAPE_WIDTH = 7; // strip thickness in world units (mm)
 const TAPE_PX = 2048; // width of a tape's canvas texture
 const MOVE_PX = 26; // move plate size on screen (it sits on the interior diagonal)
 const CLOSE_PX = 18; // close plate size on screen (it sits on the corner)
@@ -22,7 +22,7 @@ const START_INSET_MM = 20; // new rulers start this far in from the corner, clea
 
 // Ink that stays legible over any work-plane colour: a translucent fill plus an
 // outline, so the ruler reads on dark and light themes.
-function themeFor(background) {
+export function themeFor(background) {
   return backgroundIsDark(background)
     ? { key: "dark", ink: "#d8dfe9", fill: "rgba(255,255,255,0.10)", outline: "rgba(255,255,255,0.55)", plate: "rgba(26,30,36,0.94)" }
     : { key: "light", ink: "#3c434c", fill: "rgba(0,0,0,0.06)", outline: "rgba(0,0,0,0.38)", plate: "rgba(255,255,255,0.96)" };
@@ -41,7 +41,7 @@ function makeCanvas(width, height) {
 // v across the strip. `offset` shifts the strip beside the axis so the two arms
 // form an L instead of crossing each other at the corner. Normal is chosen so the
 // winding faces up (v x u = +Y).
-function createTape(direction, normal, offset) {
+export function createTape(direction, normal, offset) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
   geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 1, 1, 1, 0]), 2));
@@ -59,7 +59,7 @@ function createTape(direction, normal, offset) {
 
 // Bake tick marks into the tape's texture. The arms carry no numbers: they are a
 // pure scale, and `side` picks which long edge the ticks hang from.
-function bakeTape(tape, length, majorStep, minorStep, theme, side) {
+export function bakeTape(tape, length, majorStep, minorStep, theme, side) {
   if (length <= 0.5) return;
   const height = Math.max(48, Math.min(220, Math.round((tape.canvas.width * TAPE_WIDTH) / length)));
   if (tape.canvas.height !== height) {
@@ -394,7 +394,7 @@ function bakePlate(plate, theme, hover) {
   plate.texture.needsUpdate = true;
 }
 
-function layoutTape(tape, originX, originZ, length) {
+export function layoutTape(tape, originX, originZ, length) {
   const visible = length > 0.5;
   tape.mesh.visible = visible;
   if (visible === false) return;
