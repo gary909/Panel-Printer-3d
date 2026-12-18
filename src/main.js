@@ -22,6 +22,7 @@ import { unionBounds, cornerPoints, cornerTarget, heightTarget, applyCornerScale
 import { createRotationHandles, updateRotationHandles, pickRotationHandle, setHoveredRotationHandle, setRotationHandlesInk } from './rotationHandles.js';
 import { createRuler } from './ruler.js';
 import { createPlacementGuide } from './placementGuide.js';
+import { createFreshOutlines, writeFreshStencil } from './freshOutline.js';
 import { yawAngle, snapAngle, applyRotation, restoreRotations } from './selectionRotate.js';
 import { createInteraction } from './interaction.js';
 import { createUI, createSettingsPanel, initTooltips } from './ui.js';
@@ -91,6 +92,14 @@ scene.add(ruler.group);
 // panel's top and left edges plus X/Y readouts linked to the ghost.
 const placementGuide = createPlacementGuide();
 scene.add(placementGuide.group);
+
+// Newly added shapes and the placement ghost draw as a translucent overlay
+// with a thin silhouette outline: over the model, under the frame/gizmo
+// overlays (980+). The outline renders one step after its shape; the shape
+// writes stencil where it draws, so the hull only shows as the ring around it.
+const FRESH_RENDER_ORDER = 900;
+const FRESH_OPACITY = 0.5;
+const freshOutlines = createFreshOutlines({ scene, renderOrder: FRESH_RENDER_ORDER + 1 });
 
 // Text labels printed flat on the grid (scale with the grid, hide with it).
 const GRID_LABEL_W = 6; // base plane width (world units, before grid scaling)
@@ -706,6 +715,7 @@ function paintPlacementGhost(ghost, originals) {
       mat.opacity = Math.min(FRESH_OPACITY, typeof mat.opacity === 'number' ? mat.opacity : 1);
       mat.depthTest = false; // stay visible over existing shapes
       mat.depthWrite = false;
+      writeFreshStencil(mat); // the outline hull skips the shape's silhouette
       mat.needsUpdate = true;
     });
     originals.set(mesh, {
@@ -718,6 +728,7 @@ function paintPlacementGhost(ghost, originals) {
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.renderOrder = FRESH_RENDER_ORDER;
+    freshOutlines.attach(mesh);
   });
 }
 
@@ -729,6 +740,7 @@ function restorePlacementGhost(ghost, originals) {
     mesh.castShadow = saved.castShadow;
     mesh.receiveShadow = saved.receiveShadow;
     mesh.renderOrder = saved.renderOrder;
+    freshOutlines.detach(mesh);
   });
   originals.clear();
 }
@@ -1521,8 +1533,6 @@ async function onReferenceImage(file) {
 // its original, and the original must not turn into a ghost too. The originals are
 // kept in a Map rather than in `userData`, which Object3D.copy() deep-copies
 // through JSON — a duplicate would inherit a plain-object "material".
-const FRESH_RENDER_ORDER = 900; // over the model, under the frame/gizmo overlays (980+)
-const FRESH_OPACITY = 0.5;
 const freshMeshes = new Map(); // mesh -> { original, renderOrder }
 let freshObjects = [];
 
@@ -1543,15 +1553,18 @@ function paintFreshMesh(mesh) {
     mat.opacity = FRESH_OPACITY;
     mat.depthTest = false; // ignore the depth buffer, so nothing can hide it
     mat.depthWrite = false;
+    writeFreshStencil(mat); // the outline hull skips the shape's silhouette
   });
   if (changed) materials.forEach((mat) => { mat.needsUpdate = true; });
   mesh.renderOrder = FRESH_RENDER_ORDER;
+  freshOutlines.attach(mesh);
 }
 
 function restoreFreshMesh(mesh) {
   const entry = freshMeshes.get(mesh);
   if (entry === undefined) return;
   freshMeshes.delete(mesh);
+  freshOutlines.detach(mesh);
   const cloned = mesh.material;
   if (Array.isArray(cloned)) cloned.forEach((m) => m.dispose());
   else cloned.dispose();
@@ -2925,6 +2938,7 @@ function applySettings(s) {
   const ink = controlInk(s.background);
   setResizeFrameInk(resizeFrame, ink);
   setRotationHandlesInk(rotationHandles, ink);
+  freshOutlines.setInk(ink.base);
   applyStudioScale(lights, s.gridWidth, s.gridLength);
   applyShadowTint(ground, s.background);
 
@@ -3249,6 +3263,8 @@ function animate() {
   ruler.update(camera, renderer.domElement.clientHeight);
   // Keeps the placement ghost pinned under the pointer while the camera moves.
   if (placement) repositionPlacementGhost();
+  // Keeps the fresh-shape outlines glued to their shapes and geometry.
+  freshOutlines.sync();
   viewCube.update();
   renderer.render(scene, camera);
 }

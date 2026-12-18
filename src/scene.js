@@ -8,7 +8,9 @@ export const HOME_CAMERA_POSITION = new THREE.Vector3(9, 8, 13);
 export const HOME_TARGET = new THREE.Vector3(0, 0.6, 0);
 
 export function createRenderer(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  // The stencil buffer masks the fresh-shape outline hull so only the ring
+  // around the silhouette is drawn.
+  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   // Light clear colour from the first frame; applySettings() replaces it.
