@@ -39,8 +39,11 @@ const TEMPLATE_MAX_H = 40;
 // inside the thumbnail viewBox. Wide rack units read as thin bars, taller units
 // fill more height, and generic panels show their own aspect ratio.
 function templatePreview(template, index = 0) {
-  const w = Math.max(1, Number(template.w) || 1);
-  const d = Math.max(1, Number(template.d) || 1);
+  // Tall 10-inch panels are pre-turned 90 degrees on the work plane, so their
+  // preview footprint and cutouts use the same rotated axes.
+  const rotated = template.rotate === true;
+  const w = Math.max(1, Number(rotated ? template.d : template.w) || 1);
+  const d = Math.max(1, Number(rotated ? template.w : template.d) || 1);
   const scale = Math.min(TEMPLATE_MAX_W / w, TEMPLATE_MAX_H / d);
   const pw = w * scale;
   const ph = d * scale;
@@ -52,7 +55,17 @@ function templatePreview(template, index = 0) {
   let maskAttr = '';
   let cutoutMarks = '';
   if (template.rack) {
-    const slots = rackEarSlots({ w, d });
+    const physicalW = Math.max(1, Number(template.w) || 1);
+    const physicalD = Math.max(1, Number(template.d) || 1);
+    const physicalSlots = rackEarSlots({ w: physicalW, d: physicalD });
+    const slots = rotated
+      ? physicalSlots.map((slot) => ({
+          x: slot.z,
+          z: -slot.x,
+          w: slot.d,
+          d: slot.w,
+        }))
+      : physicalSlots;
     if (slots.length) {
       const maskId = `template-ear-cutouts-${index}`;
       const cutouts = slots.map((slot) => {
