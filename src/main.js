@@ -26,7 +26,17 @@ import { createInteraction } from './interaction.js';
 import { createUI, createSettingsPanel, initTooltips } from './ui.js';
 import { createHistory } from './history.js';
 import { serializeScene, deserializeScene } from './save.js';
-import { createProject, deleteProject, getProject, listProjects, loadProjectScene, renameProject, saveProjectScene, setActiveProjectId } from './projects.js';
+import {
+  createProject,
+  deleteProject,
+  getProject,
+  listProjects,
+  loadProjectScene,
+  renameProject,
+  saveProjectScene,
+  flushProjectScene,
+  setActiveProjectId,
+} from './projects.js';
 import { playIntro } from './intro.js';
 import { createHome } from './home.js';
 import { createSaveAsDialog } from './saveAs.js';
@@ -2676,10 +2686,20 @@ function clearScene() {
   updateHistoryUI();
 }
 
-function openProject(id) {
-  if (!id) return;
+async function openProject(id) {
+  if (!id) return false;
   const project = getProject(id);
-  const objects = loadProjectScene(id);
+  const loaded = await loadProjectScene(id);
+  if (loaded.readOnly) {
+    const name = (project && project.name) || 'This panel';
+    window.alert(
+      loaded.reason === 'newer'
+        ? `“${name}” was saved by a newer version of Panel Printer 3D (project format v${loaded.newerVersion}). Update the app to open it — the saved project has not been changed.`
+        : `“${name}” could not be read and has been left unchanged. You can delete it from My Projects.`,
+    );
+    return false;
+  }
+  const objects = loaded.objects;
   currentProjectId = id;
   projectName = (project && project.name) || 'Untitled panel';
   projectNameInput.value = projectName;
@@ -2697,24 +2717,24 @@ function openProject(id) {
   updateMeasure();
   updateDropButton();
   home.hide();
+  return true;
 }
 
-function createNewPanel() {
+async function createNewPanel() {
   const entry = createProject();
-  openProject(entry.id);
   // Ask for the panel base size over the empty 3D scene.
-  panelDialog.open();
+  if (await openProject(entry.id)) panelDialog.open();
 }
 
 // A home template already carries its dimensions, so create the panel straight
 // away. Rack templates also grow the work grid to fit.
-function createPanelFromTemplate(template) {
+async function createPanelFromTemplate(template) {
   if (template.fitGrid) {
     const changes = gridFitForPreset(template, settings);
     if (Object.keys(changes).length) updateSetting(changes);
   }
   const entry = createProject();
-  openProject(entry.id);
+  if (!(await openProject(entry.id))) return;
   addShape('box', { w: template.w, h: template.h, d: template.d });
   fitView();
 }
@@ -2862,6 +2882,14 @@ document.addEventListener('keydown', (event) => {
   if (!currentProjectId || document.body.classList.contains('home-open')) return;
   event.preventDefault();
   saveProjectNow();
+});
+
+// Last-chance save while the window unloads; on the Electron file store this
+// is a synchronous IPC write, so the final edit reaches disk before closing.
+window.addEventListener('beforeunload', () => {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (currentProjectId) flushProjectScene(currentProjectId, state.shapes);
 });
 
 // `?nointro` skips the splash (handy for screenshots and quick reloads).

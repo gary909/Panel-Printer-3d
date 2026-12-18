@@ -10,6 +10,21 @@ export default defineConfig({
       main: {
         entry: 'electron/main.js',
       },
+      preload: {
+        input: 'electron/preload.js',
+        vite: {
+          build: {
+            rolldownOptions: {
+              output: {
+                // Sandboxed preload scripts must be CommonJS; pin the .cjs
+                // extension even though package.json sets "type": "module".
+                format: 'cjs',
+                entryFileNames: '[name].cjs',
+              },
+            },
+          },
+        },
+      },
     }),
   ],
 });

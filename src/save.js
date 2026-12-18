@@ -54,8 +54,36 @@ function objectToJSON(object) {
   };
 }
 
+export const SCENE_VERSION = 1;
+
 export function serializeScene(shapes) {
-  return JSON.stringify({ version: 1, objects: shapes.map(objectToJSON) });
+  return JSON.stringify({ version: SCENE_VERSION, objects: shapes.map(objectToJSON) });
+}
+
+// Schema version of a stored scene blob; unversioned (legacy) blobs count as v1.
+// Returns null when the string is not readable JSON.
+export function sceneVersion(jsonString) {
+  try {
+    const data = JSON.parse(jsonString);
+    return typeof data.version === 'number' ? data.version : 1;
+  } catch {
+    return null;
+  }
+}
+
+// Upgrade steps for older scene layouts, keyed by the version being upgraded
+// FROM. Each entry returns the data for the next version. Adding a breaking
+// format change means bumping SCENE_VERSION and registering its migration here
+// so older saved projects keep loading.
+const SCENE_MIGRATIONS = {};
+
+function migrateScene(data, fromVersion) {
+  let migrated = data;
+  for (let version = fromVersion; version < SCENE_VERSION; version += 1) {
+    const migrate = SCENE_MIGRATIONS[version];
+    if (migrate) migrated = migrate(migrated);
+  }
+  return migrated;
 }
 
 function objectFromJSON(json) {
@@ -102,7 +130,19 @@ function objectFromJSON(json) {
 
 export function deserializeScene(jsonString) {
   const data = JSON.parse(jsonString);
-  return (data.objects || []).map(objectFromJSON);
+  const version = typeof data.version === 'number' ? data.version : 1;
+  if (version > SCENE_VERSION) {
+    // Saved by a newer build. Refuse to parse so callers can keep the project
+    // read-only and never rewrite it in this older format.
+    const error = new Error(
+      `Project data version ${version} is newer than this app supports (${SCENE_VERSION}).`,
+    );
+    error.name = 'NewerSceneError';
+    error.sceneVersion = version;
+    throw error;
+  }
+  const migrated = migrateScene(data, version);
+  return (migrated.objects || []).map(objectFromJSON);
 }
 
 export function loadProject() {

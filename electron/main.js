@@ -1,8 +1,51 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { createProjectStore } from './projectStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Projects live under `userData`. Pin that directory to a fixed name so the
+// storage location never depends on the app's display name: adding/renaming
+// `productName` or `name` in package.json must not move existing users' saved
+// projects on update.
+app.setPath('userData', path.join(app.getPath('appData'), 'panel-printer-3d'));
+
+// Project files live under <userData>/projects and are reached from the
+// renderer through the preload bridge (electron/preload.js).
+const projectStore = createProjectStore(path.join(app.getPath('userData'), 'projects'));
+
+function registerProjectIpc() {
+  ipcMain.on('projects:index', (event) => {
+    event.returnValue = projectStore.readIndex();
+  });
+
+  ipcMain.on('projects:migrate', (event, payload) => {
+    try {
+      event.returnValue = projectStore.migrate(payload);
+    } catch (error) {
+      console.warn('Project migration failed:', error);
+      event.returnValue = null;
+    }
+  });
+
+  // Synchronous last-chance save while the renderer window is unloading.
+  ipcMain.on('projects:flush', (event, payload) => {
+    try {
+      projectStore.save(payload);
+      event.returnValue = true;
+    } catch (error) {
+      console.warn('Could not flush project:', error);
+      event.returnValue = false;
+    }
+  });
+
+  ipcMain.handle('projects:read-scene', (_event, id) => projectStore.readScene(id));
+  ipcMain.handle('projects:save', (_event, payload) => projectStore.save(payload));
+  ipcMain.handle('projects:delete', (_event, payload) => projectStore.remove(payload));
+}
+
+registerProjectIpc();
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -12,6 +55,10 @@ function createWindow() {
     show: false,
     // Matches the loading splash base so no dark frame is shown before paint.
     backgroundColor: '#f6f7f9',
+    webPreferences: {
+      // Sandboxed preload exposing the project file bridge.
+      preload: path.join(__dirname, 'preload.cjs'),
+    },
   });
 
   // Reveal the window only once the light splash has rendered.
