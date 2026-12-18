@@ -1,6 +1,7 @@
 import { Matrix4 } from 'three';
 import { readProjectSceneRaw } from './projects.js';
 import { SCENE_VERSION } from './save.js';
+import { DEFAULT_PANEL_COLOR } from './shapes.js';
 
 // Launcher thumbnails: a compact 2D top-down projection of each saved scene,
 // drawn onto a transparent canvas from the stored geometry (only the upward
@@ -8,7 +9,7 @@ import { SCENE_VERSION } from './save.js';
 const THUMB_W = 360;
 const THUMB_H = 240;
 const THUMB_PAD = 18;
-const DEFAULT_COLOR = 0x4a90d9;
+const DEFAULT_COLOR = DEFAULT_PANEL_COLOR;
 const HIDDEN_MESH = 1e-7;
 const cache = new Map(); // project id -> { stamp, url }
 

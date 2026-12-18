@@ -1,4 +1,4 @@
-import { SHAPE_DEFS } from './shapes.js';
+import { SHAPE_DEFS, DEFAULT_PANEL_COLOR } from './shapes.js';
 import { TEXT_PARAM_SPECS } from './text.js';
 import { getUnit, DEFAULT_SETTINGS, fromMm, toMm, formatLength } from './settings.js';
 import { ADD_TABS, ADD_ICONS } from './addCatalog.js';
@@ -565,7 +565,7 @@ export function createUI({
       scaleInput.value = String(primary.scale.x);
       // A hole's material is tinted red for the cutter look; its real colour is
       // kept in _prevColor (the same source save.js uses).
-      const colorHex = mesh ? mesh.userData._prevColor ?? mesh.material.color.getHex() : 0x4a90d9;
+      const colorHex = mesh ? mesh.userData._prevColor ?? mesh.material.color.getHex() : DEFAULT_PANEL_COLOR;
       colorInput.value = '#' + colorHex.toString(16).padStart(6, '0');
       holeInput.checked = mesh ? !mesh.userData.solid : false;
       transparentInput.checked = mesh ? mesh.userData.transparent === true : false;

@@ -12,6 +12,11 @@ import {
 
 const SEGMENTS = 48;
 
+// Default pastel blue for newly created panels. Keep in sync with the
+// `.template-panel` fill (`#9ccbe8`) in style.css so project thumbnails match
+// the Home template previews.
+export const DEFAULT_PANEL_COLOR = 0x9ccbe8;
+
 function createMaterial(color) {
   return new THREE.MeshStandardMaterial({
     color,
@@ -118,7 +123,7 @@ function annulusProfile(rOuter, wall, h) {
 // All primitives are created with their base resting on the ground plane (y = 0),
 // so they drop in nicely on the grid.
 
-export function createBox({ w = 20, h = 20, d = 20, bevel = 0, steps = 3, color = 0x4a90d9 } = {}) {
+export function createBox({ w = 20, h = 20, d = 20, bevel = 0, steps = 3, color = DEFAULT_PANEL_COLOR } = {}) {
   const b = clampBevel(bevel, Math.min(w, h, d) / 2);
   // `steps` is how many facets the rounded bevel uses per quarter arc
   // (1 = a single chamfer facet, higher = smoother).
@@ -171,7 +176,7 @@ export function createRackPanel({
   inset = RACK_EAR_INSET,
   slotW = RACK_SLOT_WIDTH,
   slotH = RACK_SLOT_LENGTH,
-  color = 0x4a90d9,
+  color = DEFAULT_PANEL_COLOR,
 } = {}) {
   const width = Math.max(2, w);
   const thick = Math.max(0.5, h);
