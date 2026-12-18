@@ -626,6 +626,7 @@ const ui = createUI({
   onPaste: pasteClipboard,
   onTransformField,
   onToggleMainPanel,
+  onToggleAutoSubtractHoles,
   getAddActiveId: () => placingAddId,
 });
 
@@ -878,6 +879,7 @@ function beginPlacement(mesh, type, params, reuseGhost, options = {}) {
     originals,
     reuseGhost,
     hole: options.hole === true,
+    autoSubtract: options.autoSubtract === true,
     liftToPanel: options.liftToPanel === true,
     itemId: options.itemId ?? type,
     // Factories rest their geometry on y = 0 by offsetting the mesh itself;
@@ -927,7 +929,11 @@ function onToolbarAdd(itemId) {
   }
   if (item.kind === 'hole') {
     const params = { ...item.params, ...holeDepthForPanel() };
-    beginShapePlacement(item.shapeType, params, { hole: true, itemId: item.id });
+    beginShapePlacement(item.shapeType, params, {
+      hole: true,
+      autoSubtract: settings.autoSubtractHoles !== false,
+      itemId: item.id,
+    });
     return;
   }
   if (item.kind === 'marking') {
@@ -1040,7 +1046,7 @@ function updatePlacementFromEvent(event) {
 
 function confirmPlacement() {
   if (!placement || placement.positioned === false) return;
-  const { type, params, ghost, originals, reuseGhost, hole, baseY } = placement;
+  const { type, params, ghost, originals, reuseGhost, hole, autoSubtract, baseY } = placement;
   const position = ghost.position.clone();
   placement = null;
   scene.remove(ghost);
@@ -1058,6 +1064,10 @@ function confirmPlacement() {
     // Factories ground the mesh with their own position.y, so add the placement
     // base height (0 on the work plane, panel top + epsilon for lifted items).
     mesh.position.set(position.x, mesh.position.y + baseY, position.z);
+  }
+  if (hole && autoSubtract) {
+    const target = autoHoleTarget(mesh);
+    if (target && autoSubtractShape(target, mesh)) return;
   }
   commitShape(mesh, { hole });
 }
@@ -1384,6 +1394,23 @@ function commandBoolean(a, b, result) {
     redo: () => {
       removeShape(a);
       removeShape(b);
+      scene.add(result);
+      state.shapes.push(result);
+    },
+  };
+}
+
+// Automatic hole subtraction is a single placement step: undo restores the
+// uncut target and removes the cut result; the temporary cutter is not revived.
+function commandAutoSubtract(target, result) {
+  return {
+    undo: () => {
+      removeShape(result);
+      scene.add(target);
+      state.shapes.push(target);
+    },
+    redo: () => {
+      removeShape(target);
       scene.add(result);
       state.shapes.push(result);
     },
@@ -1905,16 +1932,47 @@ function onBoolean(op) {
   if (lockedSelection()) return;
   if (state.selected.length !== 2) return;
   const [aOrig, bOrig] = state.selected;
-  if (aOrig.userData.referenceImage || bOrig.userData.referenceImage) return;
+  const result = runBoolean(aOrig, bOrig, op);
+  if (!result) return;
+  interaction.setSelected([result]);
+  history.push(commandBoolean(aOrig, bOrig, result));
+  updateHistoryUI();
+  scheduleSave();
+}
+
+// Build one boolean result from two operand objects and swap them out of the
+// scene/state. Returns the result mesh, or null when the operands cannot form
+// a solid (reference image, empty group, empty result). History/selection/save
+// bookkeeping stays with the caller.
+function runBoolean(aOrig, bOrig, op, { requireNonEmpty = false } = {}) {
+  if (!aOrig || !bOrig) return null;
+  if (aOrig.userData.referenceImage || bOrig.userData.referenceImage) return null;
   const carriesMainPanel = hasMainPanelFlag(aOrig) || hasMainPanelFlag(bOrig);
 
   let a = aOrig;
   let b = bOrig;
   if (!a.isMesh) a = combineGroupToMesh(a);
   if (!b.isMesh) b = combineGroupToMesh(b);
-  if (!a || !b) return;
+  if (!a || !b) return null;
+
+  const disposeTemp = () => {
+    if (a !== aOrig) {
+      a.geometry.dispose();
+      a.material.dispose();
+    }
+    if (b !== bOrig) {
+      b.geometry.dispose();
+      b.material.dispose();
+    }
+  };
 
   const result = booleanOperation(a, b, op);
+  if (requireNonEmpty && (!result.geometry.attributes.position || result.geometry.attributes.position.count === 0)) {
+    result.geometry.dispose();
+    result.material.dispose();
+    disposeTemp();
+    return null;
+  }
 
   // Keep both operands' recipes while they are still plain editable shapes, so
   // their parameters stay live in the inspector.
@@ -1926,24 +1984,39 @@ function onBoolean(op) {
   // The boolean replaces its operands, so the main panel flag carries over.
   if (carriesMainPanel) result.userData.mainPanel = true;
 
-  // Free temporary flattened meshes (their geometry is now baked into `result`).
-  if (a !== aOrig) {
-    a.geometry.dispose();
-    a.material.dispose();
-  }
-  if (b !== bOrig) {
-    b.geometry.dispose();
-    b.material.dispose();
-  }
-
+  disposeTemp();
   removeShape(aOrig);
   removeShape(bOrig);
   scene.add(result);
   state.shapes.push(result);
+  return result;
+}
+
+// Auto-subtraction target for a hole: the top-level main panel, when the
+// positioned cutter's world bounds overlap it.
+function autoHoleTarget(cutter) {
+  const target = state.shapes.find((object) => hasMainPanelFlag(object));
+  if (!target) return null;
+  if (target.userData?.locked === true || target.userData?.referenceImage === true) return null;
+  cutter.updateMatrixWorld(true);
+  const cutterBox = new THREE.Box3().setFromObject(cutter);
+  if (cutterBox.isEmpty()) return null;
+  const targetBox = objectBox(target);
+  if (targetBox.isEmpty() || !targetBox.intersectsBox(cutterBox)) return null;
+  return target;
+}
+
+// Subtract a freshly placed hole cutter from its target and consume both into
+// the cut result. Returns false if the cut could not be made (empty result), so
+// the caller can fall back to placing a normal cutter.
+function autoSubtractShape(target, cutter) {
+  const result = runBoolean(target, cutter, "subtract", { requireNonEmpty: true });
+  if (!result) return false;
   interaction.setSelected([result]);
-  history.push(commandBoolean(aOrig, bOrig, result));
+  history.push(commandAutoSubtract(target, result));
   updateHistoryUI();
   scheduleSave();
+  return true;
 }
 
 // ---- duplicate / group / new -------------------------------------------------
@@ -3167,6 +3240,11 @@ function updateSetting(changes) {
   updateRuler();
   renderSnapOptions();
   ui.refresh();
+}
+
+function onToggleAutoSubtractHoles(enabled) {
+  settings.autoSubtractHoles = enabled;
+  saveSettings(settings);
 }
 
 function renderSnapOptions() {

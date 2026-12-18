@@ -37,6 +37,7 @@ export function createUI({
   onPaste,
   onTransformField,
   onToggleMainPanel,
+  onToggleAutoSubtractHoles,
   getAddActiveId,
 }) {
   const inspectorEmpty = document.getElementById('inspector-empty');
@@ -98,8 +99,16 @@ export function createUI({
   const shapesToggle = document.getElementById('shapes-toggle');
   const addPanel = document.getElementById('add-panel');
   const addTabs = document.getElementById('add-tabs');
+  const addOptions = document.getElementById('add-options');
+  const autoSubtractInput = document.getElementById('auto-subtract-holes');
   const addList = document.getElementById('add-list');
   let activeAddTab = ADD_TABS[0].id;
+  if (autoSubtractInput) {
+    autoSubtractInput.checked = settings.autoSubtractHoles !== false;
+    autoSubtractInput.addEventListener('change', () => {
+      onToggleAutoSubtractHoles?.(autoSubtractInput.checked);
+    });
+  }
 
   function renderAddItem(item) {
     const btn = document.createElement('button');
@@ -128,6 +137,7 @@ export function createUI({
       btn.classList.toggle('active', selected);
       btn.setAttribute('aria-selected', String(selected));
     });
+    if (addOptions) addOptions.hidden = tab.id !== 'holes';
     addList.setAttribute('aria-labelledby', `add-tab-${tab.id}`);
     addList.replaceChildren(...tab.items.map(renderAddItem));
   }

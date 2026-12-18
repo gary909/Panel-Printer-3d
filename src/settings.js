@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = {
   units: 'mm',
   gridWidth: 200,
   gridLength: 200,
+  autoSubtractHoles: true,
   version: 4,
 };
 
