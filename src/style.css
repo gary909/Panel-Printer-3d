@@ -1821,15 +1821,9 @@ section:first-child {
   display: block;
   max-width: 100%;
   overflow: hidden;
-  color: #fff;
+  color: #6b7280;
   white-space: nowrap;
   text-overflow: ellipsis;
-  text-shadow:
-    -1px -1px 0 rgba(17, 24, 39, 0.78),
-    1px -1px 0 rgba(17, 24, 39, 0.78),
-    -1px 1px 0 rgba(17, 24, 39, 0.78),
-    1px 1px 0 rgba(17, 24, 39, 0.78),
-    0 2px 3px rgba(17, 24, 39, 0.35);
 }
 
 .splash-status-line.flash {
