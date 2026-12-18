@@ -2062,8 +2062,8 @@ section:first-child {
 }
 
 .template-panel {
-  fill: #4a90d9;
-  stroke: #3573ae;
+  fill: #9ccbe8;
+  stroke: #7fb3d3;
   stroke-width: 1.2;
   filter: drop-shadow(0 2px 3px rgba(17, 24, 39, 0.16));
 }
