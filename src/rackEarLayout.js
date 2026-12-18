@@ -1,9 +1,9 @@
 // Standard rack-ear mounting slot layout (mm), shared by the rack panel shape
 // and the Home template previews so both always agree.
 export const RACK_U_HEIGHT = 44.45;
-export const RACK_EAR_INSET = 8.75;
-export const RACK_SLOT_WIDTH = 7;
-export const RACK_SLOT_LENGTH = 9;
+export const RACK_EAR_INSET = 8.74;
+export const RACK_SLOT_WIDTH = 7.1;
+export const RACK_SLOT_LENGTH = 9.5;
 export const RACK_ROW_SPACING = 31.75; // two mounting rows per rack unit
 
 // Returns vertical obround slot specs { x, z, w, d } centred on the panel.

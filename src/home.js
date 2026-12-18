@@ -50,31 +50,36 @@ function templatePreview(template, index = 0) {
 
   let defs = '';
   let maskAttr = '';
+  let cutoutMarks = '';
   if (template.rack) {
     const slots = rackEarSlots({ w, d });
     if (slots.length) {
       const maskId = `template-ear-cutouts-${index}`;
-      const cutouts = slots
-        .map((slot) => {
-          const cx = x + (slot.x + w / 2) * scale;
-          const cy = y + (slot.z + d / 2) * scale;
-          // Keep the tiny 1U slot readable in the thumbnail while keeping
-          // the layout proportional.
-          const rw = Math.max(slot.w * scale, 2);
-          const rh = Math.max(slot.d * scale, 2.4);
-          return (
-            `<rect x="${(cx - rw / 2).toFixed(2)}" y="${(cy - rh / 2).toFixed(2)}" ` +
-            `width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" rx="${(rw / 2).toFixed(2)}" fill="#000"/>`
-          );
-        })
-        .join('');
+      const cutouts = slots.map((slot) => {
+        const cx = x + (slot.x + w / 2) * scale;
+        const cy = y + (slot.z + d / 2) * scale;
+        // Keep the tiny 1U slot readable in the thumbnail while keeping
+        // the layout proportional.
+        const rw = Math.max(slot.w * scale, 2.2);
+        const rh = Math.max(slot.d * scale, 2.6);
+        return {
+          x: (cx - rw / 2).toFixed(2),
+          y: (cy - rh / 2).toFixed(2),
+          width: rw.toFixed(2),
+          height: rh.toFixed(2),
+          rx: (rw / 2).toFixed(2),
+        };
+      });
+      const attrs = (r) => `x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="${r.rx}"`;
+      const maskHoles = cutouts.map((r) => `<rect ${attrs(r)} fill="#000"/>`).join('');
       defs =
         `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" ` +
         `width="${TEMPLATE_VIEW_W}" height="${TEMPLATE_VIEW_H}">` +
         `<rect x="${(x - 2).toFixed(2)}" y="${(y - 2).toFixed(2)}" ` +
         `width="${(pw + 4).toFixed(2)}" height="${(ph + 4).toFixed(2)}" fill="#fff"/>` +
-        `${cutouts}</mask></defs>`;
+        `${maskHoles}</mask></defs>`;
       maskAttr = ` mask="url(#${maskId})"`;
+      cutoutMarks = cutouts.map((r) => `<rect class="template-cutout" ${attrs(r)}/>`).join('');
     }
   }
 
@@ -83,6 +88,7 @@ function templatePreview(template, index = 0) {
     defs +
     `<rect class="template-panel" x="${x.toFixed(2)}" y="${y.toFixed(2)}" ` +
     `width="${pw.toFixed(2)}" height="${ph.toFixed(2)}" rx="${rx.toFixed(2)}"${maskAttr}/>` +
+    cutoutMarks +
     '</svg>'
   );
 }

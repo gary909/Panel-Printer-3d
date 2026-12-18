@@ -519,7 +519,7 @@ const numbersParam = () => ({
 
 export const SHAPE_DEFS = {
   box: { label: 'Box', factory: createBox, params: [param('w', 'Width', 1, 1000, 0.05, true, 20), param('h', 'Height', 1, 1000, 0.05, true, 20), param('d', 'Depth', 1, 1000, 0.05, true, 20), param('bevel', 'Bevel', 0, 5, 0.1, true, 0), param('steps', 'Steps', 1, 8, 1, false, 3)] },
-  rackPanel: { label: 'Rack panel', factory: createRackPanel, params: [param('w', 'Width', 20, 1000, 0.05, true, 482.6), param('h', 'Height', 1, 100, 0.1, true, 5), param('d', 'Depth', 10, 500, 0.05, true, 44.45), param('inset', 'Ear inset', 2, 50, 0.5, true, 8.75), param('slotW', 'Slot width', 1, 30, 0.5, true, 7), param('slotH', 'Slot length', 1, 50, 0.5, true, 9)] },
+  rackPanel: { label: 'Rack panel', factory: createRackPanel, params: [param('w', 'Width', 20, 1000, 0.05, true, 482.6), param('h', 'Height', 1, 100, 0.1, true, 5), param('d', 'Depth', 10, 500, 0.05, true, 44.45), param('inset', 'Ear inset', 2, 50, 0.01, true, 8.74), param('slotW', 'Slot width', 1, 30, 0.1, true, 7.1), param('slotH', 'Slot length', 1, 50, 0.1, true, 9.5)] },
   cylinder: { label: 'Cylinder', factory: createCylinder, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 20), param('sides', 'Sides', 3, 64, 1, false, 48), param('bevel', 'Bevel', 0, 5, 0.1, true, 0)] },
   sphere: { label: 'Sphere', factory: createSphere, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('steps', 'Steps', 3, 64, 1, false, 48)] },
   cone: { label: 'Cone', factory: createCone, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 20), param('sides', 'Sides', 3, 64, 1, false, 48), param('bevel', 'Bevel', 0, 5, 0.1, true, 0)] },
