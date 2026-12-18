@@ -103,6 +103,9 @@ export function createUI({
   const autoSubtractInput = document.getElementById('auto-subtract-holes');
   const addList = document.getElementById('add-list');
   let activeAddTab = ADD_TABS[0].id;
+  addList?.addEventListener('animationend', (event) => {
+    if (event.animationName === 'add-list-in') addList.classList.remove('switching');
+  });
   if (autoSubtractInput) {
     autoSubtractInput.checked = settings.autoSubtractHoles !== false;
     autoSubtractInput.addEventListener('change', () => {
@@ -160,6 +163,9 @@ export function createUI({
       addList.classList.remove('switching');
       void addList.offsetWidth;
       addList.classList.add('switching');
+    } else {
+      // Opening the panel animates the panel itself, never a stale list switch.
+      addList.classList.remove('switching');
     }
   }
 
@@ -186,7 +192,15 @@ export function createUI({
       const willOpen = addPanel.hidden;
       addPanel.hidden = !willOpen;
       shapesToggle.setAttribute('aria-expanded', String(willOpen));
-      if (willOpen) renderAddPanel();
+      if (willOpen) {
+        renderAddPanel();
+        addPanel.classList.remove('appearing');
+        void addPanel.offsetWidth;
+        addPanel.classList.add('appearing');
+      } else {
+        addPanel.classList.remove('appearing');
+        addList?.classList.remove('switching');
+      }
     });
   }
 

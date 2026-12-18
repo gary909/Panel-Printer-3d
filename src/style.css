@@ -306,6 +306,21 @@ aside h2 {
   display: none;
 }
 
+@keyframes add-panel-in {
+  from {
+    opacity: 0.45;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+#add-panel.appearing {
+  animation: add-panel-in 140ms ease-out;
+}
+
 #add-tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2212,6 +2227,7 @@ body.home-open #tooltip {
   #home .home-section,
   #splash,
   .splash-box,
+  #add-panel.appearing,
   #add-list.switching {
     transition-duration: 1ms !important;
     transition-delay: 0s !important;
