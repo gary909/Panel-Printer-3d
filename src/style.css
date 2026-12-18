@@ -1826,21 +1826,6 @@ section:first-child {
   text-overflow: ellipsis;
 }
 
-.splash-status-line.flash {
-  animation: splash-status-flash 220ms ease-out;
-}
-
-@keyframes splash-status-flash {
-  from {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* ===== Project launcher ==================================================== */
 
 #home {
@@ -2257,7 +2242,6 @@ body.home-open #tooltip {
   #home .home-section,
   #splash,
   .splash-box,
-  .splash-status-line.flash,
   #add-panel.appearing,
   #add-list.switching {
     transition-duration: 1ms !important;

@@ -29,25 +29,17 @@ export function playIntro({ instant = false } = {}) {
   const hold = reduce ? REDUCED_MS : SPLASH_MS;
   const fade = reduce ? 0 : FADE_MS;
 
-  // Bottom-of-box status ticker: one white line at a time, each flashing in.
+  // Bottom-of-box status ticker: one line at a time, swapped instantly.
   // The stream always runs, even when reduced motion shortens the splash hold.
   const statusLine = splash.querySelector('#splash-status-line');
   let statusTimer = null;
   let statusIndex = 0;
-  const showStatus = (text, flash) => {
-    if (!statusLine) return;
-    statusLine.textContent = text;
-    if (!flash) {
-      statusLine.classList.remove('flash');
-      return;
-    }
-    statusLine.classList.remove('flash');
-    void statusLine.offsetWidth;
-    statusLine.classList.add('flash');
+  const showStatus = (text) => {
+    if (statusLine) statusLine.textContent = text;
   };
 
   if (statusLine) {
-    showStatus(STATUS_LINES[0], true);
+    showStatus(STATUS_LINES[0]);
     const step = Math.max(40, Math.floor(hold / STATUS_LINES.length));
     statusTimer = setInterval(() => {
       statusIndex += 1;
@@ -56,7 +48,7 @@ export function playIntro({ instant = false } = {}) {
         statusTimer = null;
         return;
       }
-      showStatus(STATUS_LINES[statusIndex], true);
+      showStatus(STATUS_LINES[statusIndex]);
     }, step);
   }
 
