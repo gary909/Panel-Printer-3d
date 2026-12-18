@@ -1,7 +1,7 @@
 import { fromMm, getUnit, toMm } from './settings.js';
 import {
   PANEL_PRESETS as PRESETS,
-  PANEL_PRESET_GROUPS as PRESET_GROUPS,
+  PANEL_DIALOG_GROUPS as PRESET_GROUPS,
   formatPanelSize,
   gridFitForPreset,
 } from './panelPresets.js';
