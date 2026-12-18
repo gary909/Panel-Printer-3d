@@ -45,6 +45,9 @@ export function createPanelDialog({ settings, onSettingsChange, onCreate }) {
 
   // Kept between opens so repeat creations start from the last size used.
   let values = { ...DEFAULT_DIMS };
+  // True after choosing a rack preset (until a Generic preset is chosen);
+  // persists across opens along with the dimensions.
+  let selectedRack = false;
 
   function display(mm) {
     return Number(fromMm(mm, settings).toFixed(2)).toString();
@@ -118,7 +121,10 @@ export function createPanelDialog({ settings, onSettingsChange, onCreate }) {
     // conversion rounding cannot nudge a preset size.
     if (!readFields()) return;
     close();
-    onCreate({ ...values }, mainPanelInput ? mainPanelInput.checked : true);
+    onCreate({ ...values }, {
+      mainPanel: mainPanelInput ? mainPanelInput.checked : true,
+      rack: selectedRack,
+    });
   }
 
   function open() {
@@ -201,6 +207,7 @@ export function createPanelDialog({ settings, onSettingsChange, onCreate }) {
 
       button.addEventListener('click', () => {
         values = { w: preset.w, h: preset.h, d: preset.d };
+        selectedRack = group.rack === true;
         if (group.fitGrid) fitGridToPreset(preset);
         syncUnitUi();
       });

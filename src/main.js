@@ -3446,8 +3446,9 @@ const saveAsDialog = createSaveAsDialog({ onSave: saveProjectAs });
 const panelDialog = createPanelDialog({
   settings,
   onSettingsChange: updateSetting,
-  onCreate: (params, mainPanel) => {
-    const panel = addShape('box', params, { mainPanel: mainPanel !== false });
+  onCreate: (params, options = {}) => {
+    const { mainPanel = true, rack = false } = options;
+    const panel = addShape(rack ? 'rackPanel' : 'box', params, { mainPanel });
     // Tilt up into the flat 2D plan view of the new panel.
     enterPanelPlanView(panel);
   },
