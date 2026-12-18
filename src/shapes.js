@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createReferenceImage, applyReferenceMaterial } from './reference.js';
 import { subtractGeometries } from './booleans.js';
+import { createSectionBox, createPotMarking, createSliderMarking } from './markings.js';
 
 const SEGMENTS = 48;
 
@@ -454,6 +455,9 @@ export const SHAPE_DEFS = {
   diamond: { label: 'Diamond', factory: createDiamond, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 16), param('sides', 'Sides', 4, 32, 1, false, 8)] },
   paraboloid: { label: 'Paraboloid', factory: createParaboloid, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 20), param('sides', 'Sides', 3, 64, 1, false, 48)] },
   reference: { label: 'Reference Image', factory: createReferenceImage, params: [param('w', 'Width', 10, 300, 1, true, 100), param('h', 'Height', 10, 300, 1, true, 100)] },
+  markingSection: { label: 'Section box', factory: createSectionBox, params: [param('w', 'Width', 2, 500, 0.5, true, 40), param('d', 'Depth', 2, 500, 0.5, true, 30), param('r', 'Corner radius', 0, 100, 0.5, true, 5), param('line', 'Line width', 0.2, 10, 0.1, true, 1.2), param('t', 'Thickness', 0.1, 5, 0.1, true, 0.4)] },
+  markingPot: { label: 'Pot marking', factory: createPotMarking, params: [param('r', 'Radius', 2, 200, 0.5, true, 18), param('ticks', 'Ticks', 2, 51, 1, false, 11), param('sweep', 'Sweep °', 30, 360, 5, false, 270), param('tickLength', 'Tick length', 1, 20, 0.5, true, 4), param('line', 'Line width', 0.2, 5, 0.1, true, 0.8), param('t', 'Thickness', 0.1, 5, 0.1, true, 0.4)] },
+  markingSlider: { label: 'Slider marking', factory: createSliderMarking, params: [param('length', 'Length', 2, 500, 0.5, true, 40), param('ticks', 'Ticks', 2, 51, 1, false, 11), param('tickLength', 'Tick length', 1, 20, 0.5, true, 4), param('line', 'Line width', 0.2, 5, 0.1, true, 0.8), param('t', 'Thickness', 0.1, 5, 0.1, true, 0.4)] },
 };
 
 export const SHAPE_FACTORIES = Object.fromEntries(
@@ -562,6 +566,25 @@ export function bakeScaleIntoParams(mesh) {
     case 'reference':
       mul('w', s.x);
       mul('h', s.y);
+      break;
+    case 'markingSection':
+      mul('w', s.x);
+      mul('d', s.z);
+      mul('r', (s.x + s.z) / 2);
+      mul('line', (s.x + s.z) / 2);
+      mul('t', s.y);
+      break;
+    case 'markingPot':
+      mul('r', rh);
+      mul('tickLength', rh);
+      mul('line', rh);
+      mul('t', s.y);
+      break;
+    case 'markingSlider':
+      mul('length', s.x);
+      mul('tickLength', (s.x + s.z) / 2);
+      mul('line', (s.x + s.z) / 2);
+      mul('t', s.y);
       break;
     default:
       return false;

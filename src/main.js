@@ -23,6 +23,7 @@ import { createRotationHandles, updateRotationHandles, pickRotationHandle, setHo
 import { createRuler } from './ruler.js';
 import { createPlacementGuide } from './placementGuide.js';
 import { createFreshOutlines, writeFreshStencil } from './freshOutline.js';
+import { findAddItem } from './addCatalog.js';
 import { yawAngle, snapAngle, applyRotation, restoreRotations } from './selectionRotate.js';
 import { createInteraction } from './interaction.js';
 import { createUI, createSettingsPanel, initTooltips } from './ui.js';
@@ -572,6 +573,10 @@ function scheduleSave() {
 // state and to walk an object's meshes.
 const exporter = createExporter({ getState: () => state, getMeshes });
 
+// Which Add-panel item is currently being placed (drives its button highlight,
+// including after the list re-renders for a tab change).
+let placingAddId = null;
+
 const ui = createUI({
   state,
   settings,
@@ -603,6 +608,7 @@ const ui = createUI({
   onPaste: pasteClipboard,
   onTransformField,
   onToggleMainPanel,
+  getAddActiveId: () => placingAddId,
 });
 
 // Nothing lit at start: the object's own squares and arrows are the default UI.
@@ -730,6 +736,10 @@ transformControls.addEventListener('mouseUp', () => {
 
 function commitShape(mesh, options = {}) {
   if (options.mainPanel) mesh.userData.mainPanel = true;
+  if (options.hole) {
+    mesh.userData.solid = false;
+    applyAppearance(mesh);
+  }
   scene.add(mesh);
   state.shapes.push(mesh);
   applyOnTopGhosts();
@@ -753,7 +763,7 @@ async function addTextShape() {
   const text = window.prompt('Text to add', 'Panel 3D');
   if (!text || !text.trim()) return;
   const mesh = await createTextMesh(text.trim(), DEFAULT_TEXT_PARAMS);
-  beginPlacement(mesh, 'text', DEFAULT_TEXT_PARAMS, true);
+  beginPlacement(mesh, 'text', DEFAULT_TEXT_PARAMS, true, { liftToPanel: true, itemId: 'text' });
 }
 
 // ---- shape placement (Tinkercad-style) --------------------------------------
@@ -761,14 +771,16 @@ async function addTextShape() {
 // follows the pointer across the work plane and the next click drops the real
 // shape there. The ghost lives outside `state.shapes`, so selection, booleans,
 // exports and saves never see it.
-const PLACEMENT_BUTTONS = Array.from(document.querySelectorAll('#toolbar .shape'));
 let placement = null;
 const placementRaycaster = new THREE.Raycaster();
 const placementPointer = new THREE.Vector2();
 
-function setPlacingButton(type) {
-  PLACEMENT_BUTTONS.forEach((btn) => {
-    const active = type !== null && btn.dataset.shape === type;
+// The Add list re-renders when its tab changes, so the active button is found
+// live by its catalogue id (ui.js also re-applies this state when rendering).
+function setPlacingButton(itemId) {
+  placingAddId = itemId;
+  document.querySelectorAll('#toolbar .shape').forEach((btn) => {
+    const active = itemId !== null && btn.dataset.addId === itemId;
     btn.classList.toggle('active', active);
     if (active) btn.setAttribute('aria-pressed', 'true');
     else btn.removeAttribute('aria-pressed');
@@ -829,30 +841,78 @@ function disposeMeshResources(object) {
   });
 }
 
-function beginPlacement(mesh, type, params, reuseGhost) {
+function beginPlacement(mesh, type, params, reuseGhost, options = {}) {
   cancelPlacement();
   interaction.setSelected([]);
+  if (options.hole) {
+    // Show the cutter look (red, translucent) on the ghost too.
+    mesh.userData.solid = false;
+    applyAppearance(mesh);
+  }
   const originals = new Map();
   paintPlacementGhost(mesh, originals);
   mesh.visible = false;
   scene.add(mesh);
-  placement = { type, params, ghost: mesh, originals, reuseGhost, pointer: null, inside: false, positioned: false };
+  placement = {
+    type,
+    params,
+    ghost: mesh,
+    originals,
+    reuseGhost,
+    hole: options.hole === true,
+    liftToPanel: options.liftToPanel === true,
+    itemId: options.itemId ?? type,
+    pointer: null,
+    inside: false,
+    positioned: false,
+  };
   renderer.domElement.style.cursor = 'crosshair';
-  setPlacingButton(type);
+  setPlacingButton(placement.itemId);
 }
 
-function beginShapePlacement(type, params) {
-  beginPlacement(SHAPE_FACTORIES[type](params), type, params, false);
+function beginShapePlacement(type, params, options = {}) {
+  beginPlacement(SHAPE_FACTORIES[type](params), type, params, false, options);
 }
 
-// Palette button handler: shapes are placed on the work plane with a click,
-// while the panel dialog and template flows keep adding straight away.
-function onToolbarAdd(type) {
-  if (type === 'text') {
+// Hole cutters sit on the work plane and are made taller than the main panel so
+// they pass clean through it; the height stays editable in the inspector.
+function holeDepthForPanel() {
+  const panel = findMainPanel();
+  if (!panel) return { h: 10 };
+  const box = objectBox(panel);
+  if (box.isEmpty()) return { h: 10 };
+  return { h: Math.ceil(Math.max(1, box.max.y - box.min.y) + 4) };
+}
+
+// Markings (and text) sit just above the main panel's top face.
+function panelTopLift() {
+  const panel = findMainPanel();
+  if (!panel) return 0;
+  const box = objectBox(panel);
+  if (box.isEmpty()) return 0;
+  return box.max.y + 0.01;
+}
+
+// Add-panel item handler (catalogue in addCatalog.js): shapes go on the work
+// plane, holes arrive as red cutters sized through the panel, markings/text
+// sit on the panel's top face. Panel dialog and template flows add directly.
+function onToolbarAdd(itemId) {
+  const item = findAddItem(itemId);
+  if (!item) return;
+  if (item.kind === 'text') {
     addTextShape();
     return;
   }
-  beginShapePlacement(type);
+  if (item.kind === 'hole') {
+    const params = { ...item.params, ...holeDepthForPanel() };
+    beginShapePlacement(item.shapeType, params, { hole: true, itemId: item.id });
+    return;
+  }
+  if (item.kind === 'marking') {
+    beginShapePlacement(item.shapeType, { ...item.params }, { liftToPanel: true, itemId: item.id });
+    return;
+  }
+  beginShapePlacement(item.shapeType || item.id, item.params ? { ...item.params } : undefined, { itemId: item.id });
 }
 
 function repositionPlacementGhost() {
@@ -866,7 +926,8 @@ function repositionPlacementGhost() {
   const halfL = Math.max(1, settings.gridLength || 200) / 2;
   const x = Math.max(-halfW, Math.min(halfW, snap(point.x)));
   const z = Math.max(-halfL, Math.min(halfL, snap(point.z)));
-  placement.ghost.position.set(x, 0, z);
+  const y = placement.liftToPanel ? panelTopLift() : 0;
+  placement.ghost.position.set(x, y, z);
   placement.ghost.visible = true;
   placement.positioned = true;
   showCoordinateGuide(x, z, 'placement');
@@ -955,7 +1016,7 @@ function updatePlacementFromEvent(event) {
 
 function confirmPlacement() {
   if (!placement || placement.positioned === false) return;
-  const { type, params, ghost, originals, reuseGhost } = placement;
+  const { type, params, ghost, originals, reuseGhost, hole } = placement;
   const position = ghost.position.clone();
   placement = null;
   scene.remove(ghost);
@@ -970,9 +1031,10 @@ function confirmPlacement() {
     disposeMeshResources(ghost);
     mesh = SHAPE_FACTORIES[type](params);
   }
-  // Factories build with the base on y = 0, so only x/z move to the ghost's spot.
-  mesh.position.set(position.x, 0, position.z);
-  commitShape(mesh);
+  // Factories build grounded at y = 0: the ghost's x/z place the shape and its
+  // y lifts markings onto the panel top (0 for everything else).
+  mesh.position.copy(position);
+  commitShape(mesh, { hole });
 }
 
 function cancelPlacement() {

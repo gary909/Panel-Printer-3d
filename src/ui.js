@@ -1,6 +1,7 @@
 import { SHAPE_DEFS } from './shapes.js';
 import { TEXT_PARAM_SPECS } from './text.js';
 import { getUnit, DEFAULT_SETTINGS, fromMm, toMm, formatLength } from './settings.js';
+import { ADD_TABS, ADD_ICONS } from './addCatalog.js';
 
 // Heading shown above a boolean result's operand rows.
 const BOOLEAN_OP_LABELS = { union: 'Union', subtract: 'Subtract', intersect: 'Intersect' };
@@ -36,6 +37,7 @@ export function createUI({
   onPaste,
   onTransformField,
   onToggleMainPanel,
+  getAddActiveId,
 }) {
   const inspectorEmpty = document.getElementById('inspector-empty');
   const inspectorBody = document.getElementById('inspector-body');
@@ -91,17 +93,68 @@ export function createUI({
     });
   });
 
-  document.querySelectorAll('#toolbar .shape').forEach((btn) => {
-    btn.addEventListener('click', () => onAdd(btn.dataset.shape));
-  });
-
+  // "Add" panel: three category tabs above the list; only the selected
+  // category renders its items (catalogue in addCatalog.js).
   const shapesToggle = document.getElementById('shapes-toggle');
-  const shapeList = document.getElementById('shape-list');
-  if (shapesToggle && shapeList) {
+  const addPanel = document.getElementById('add-panel');
+  const addTabs = document.getElementById('add-tabs');
+  const addList = document.getElementById('add-list');
+  let activeAddTab = ADD_TABS[0].id;
+
+  function renderAddItem(item) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'shape';
+    btn.dataset.addId = item.id;
+    btn.dataset.tip = `Add ${item.label.toLowerCase()}`;
+    const isActive = typeof getAddActiveId === 'function' && getAddActiveId() === item.id;
+    if (isActive) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
+    }
+    btn.innerHTML =
+      `<svg class="shape-icon" viewBox="0 0 24 24" aria-hidden="true">${ADD_ICONS[item.icon] || ''}</svg>` +
+      '<span class="shape-label"></span>';
+    btn.querySelector('.shape-label').textContent = item.label;
+    btn.addEventListener('click', () => onAdd(item.id));
+    return btn;
+  }
+
+  function renderAddPanel() {
+    if (!addTabs || !addList) return;
+    const tab = ADD_TABS.find((entry) => entry.id === activeAddTab) || ADD_TABS[0];
+    addTabs.querySelectorAll('button').forEach((btn) => {
+      const selected = btn.dataset.tab === tab.id;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-selected', String(selected));
+    });
+    addList.setAttribute('aria-labelledby', `add-tab-${tab.id}`);
+    addList.replaceChildren(...tab.items.map(renderAddItem));
+  }
+
+  if (addTabs) {
+    ADD_TABS.forEach((tab) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = `add-tab-${tab.id}`;
+      btn.dataset.tab = tab.id;
+      btn.setAttribute('role', 'tab');
+      btn.textContent = tab.label;
+      btn.addEventListener('click', () => {
+        activeAddTab = tab.id;
+        renderAddPanel();
+      });
+      addTabs.appendChild(btn);
+    });
+  }
+  renderAddPanel();
+
+  if (shapesToggle && addPanel) {
     shapesToggle.addEventListener('click', () => {
-      const willOpen = shapeList.hidden;
-      shapeList.hidden = !willOpen;
+      const willOpen = addPanel.hidden;
+      addPanel.hidden = !willOpen;
       shapesToggle.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) renderAddPanel();
     });
   }
 
