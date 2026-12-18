@@ -30,6 +30,7 @@ export function playIntro({ instant = false } = {}) {
   const fade = reduce ? 0 : FADE_MS;
 
   // Bottom-of-box status ticker: one white line at a time, each flashing in.
+  // The stream always runs, even when reduced motion shortens the splash hold.
   const statusLine = splash.querySelector('#splash-status-line');
   let statusTimer = null;
   let statusIndex = 0;
@@ -46,21 +47,17 @@ export function playIntro({ instant = false } = {}) {
   };
 
   if (statusLine) {
-    if (reduce) {
-      showStatus('Loading…', false);
-    } else {
-      showStatus(STATUS_LINES[0], true);
-      const step = Math.max(180, Math.floor(hold / STATUS_LINES.length));
-      statusTimer = setInterval(() => {
-        statusIndex += 1;
-        if (statusIndex >= STATUS_LINES.length) {
-          clearInterval(statusTimer);
-          statusTimer = null;
-          return;
-        }
-        showStatus(STATUS_LINES[statusIndex], true);
-      }, step);
-    }
+    showStatus(STATUS_LINES[0], true);
+    const step = Math.max(40, Math.floor(hold / STATUS_LINES.length));
+    statusTimer = setInterval(() => {
+      statusIndex += 1;
+      if (statusIndex >= STATUS_LINES.length) {
+        clearInterval(statusTimer);
+        statusTimer = null;
+        return;
+      }
+      showStatus(STATUS_LINES[statusIndex], true);
+    }, step);
   }
 
   return new Promise((resolve) => {
