@@ -2056,12 +2056,16 @@ section:first-child {
 }
 
 .template-thumb svg {
-  width: 66px;
-  height: 40px;
-  fill: none;
-  stroke: #7a3b6a;
-  stroke-width: 2;
-  opacity: 0.75;
+  display: block;
+  width: calc(100% - 6px);
+  height: 46px;
+}
+
+.template-panel {
+  fill: #4a90d9;
+  stroke: #3573ae;
+  stroke-width: 1.2;
+  filter: drop-shadow(0 2px 3px rgba(17, 24, 39, 0.16));
 }
 
 .template-group {

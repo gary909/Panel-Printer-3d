@@ -29,12 +29,30 @@ const THUMB_SVG =
   '<circle cx="11" cy="21" r="2"/><circle cx="37" cy="21" r="2"/>' +
   '</svg>';
 
-const TEMPLATE_SVG =
-  '<svg viewBox="0 0 64 40" aria-hidden="true">' +
-  '<rect x="3" y="8" width="58" height="24" rx="3"/>' +
-  '<circle cx="9.5" cy="13" r="1.5"/><circle cx="54.5" cy="13" r="1.5"/>' +
-  '<circle cx="9.5" cy="27" r="1.5"/><circle cx="54.5" cy="27" r="1.5"/>' +
-  '</svg>';
+const TEMPLATE_VIEW_W = 128;
+const TEMPLATE_VIEW_H = 48;
+const TEMPLATE_MAX_W = 112;
+const TEMPLATE_MAX_H = 40;
+
+// Proportion-accurate top-down silhouette of a blank template panel, fitted
+// inside the thumbnail viewBox. Wide rack units read as thin bars, taller units
+// fill more height, and generic panels show their own aspect ratio.
+function templatePreview(template) {
+  const w = Math.max(1, Number(template.w) || 1);
+  const d = Math.max(1, Number(template.d) || 1);
+  const scale = Math.min(TEMPLATE_MAX_W / w, TEMPLATE_MAX_H / d);
+  const pw = w * scale;
+  const ph = d * scale;
+  const x = (TEMPLATE_VIEW_W - pw) / 2;
+  const y = (TEMPLATE_VIEW_H - ph) / 2;
+  const rx = Math.max(1.2, Math.min(4, Math.min(pw, ph) * 0.14));
+  return (
+    `<svg viewBox="0 0 ${TEMPLATE_VIEW_W} ${TEMPLATE_VIEW_H}" aria-hidden="true" focusable="false">` +
+    `<rect class="template-panel" x="${x.toFixed(2)}" y="${y.toFixed(2)}" ` +
+    `width="${pw.toFixed(2)}" height="${ph.toFixed(2)}" rx="${rx.toFixed(2)}"/>` +
+    '</svg>'
+  );
+}
 
 // The project launcher: a create shortcut, a scrollable template strip, and the
 // saved panels. Purely presentational — the editor is wired up through callbacks.
@@ -108,7 +126,7 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate })
     card.className = 'template-card';
     card.title = `Create a ${template.name} panel`;
     card.innerHTML =
-      `<span class="template-thumb">${TEMPLATE_SVG}</span>` +
+      `<span class="template-thumb">${templatePreview(template)}</span>` +
       '<span class="template-group"></span>' +
       '<span class="template-name"></span>' +
       '<span class="template-size"></span>';
