@@ -134,7 +134,7 @@ export function createBox({ w = 20, h = 20, d = 20, bevel = 0, steps = 3, color 
 // Horizontal obround (stadium) through-cutter for one rack ear slot, centred on
 // y = 0 and extruded well past both panel faces so the subtraction is clean.
 // `slotWidth` is the short vertical side (Z) and `slotLength` the long
-// horizontal side (X).
+// horizontal side (X). `createRackPanel` uses one per mounting row/ear.
 function rackSlotCutterGeometry(slotWidth, slotLength, height) {
   const width = Math.max(0.5, slotWidth);
   const length = Math.max(width, slotLength);
