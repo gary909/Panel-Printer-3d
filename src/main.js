@@ -754,10 +754,6 @@ transformControls.addEventListener('mouseUp', () => {
 // ---- shape management -------------------------------------------------------
 
 function commitShape(mesh, options = {}) {
-  if (typeof options.turnY === 'number' && options.turnY !== 0) {
-    mesh.rotation.y = options.turnY;
-    mesh.userData.turnY = options.turnY;
-  }
   if (options.mainPanel) mesh.userData.mainPanel = true;
   if (options.hole) {
     mesh.userData.solid = false;
@@ -3338,7 +3334,7 @@ async function createPanelFromTemplate(template) {
   const panel = addShape(
     template.rack ? 'rackPanel' : 'box',
     { w: template.w, h: template.h, d: template.d },
-    { mainPanel: true, turnY: template.rotate ? Math.PI / 2 : 0 }
+    { mainPanel: true }
   );
   enterPanelPlanView(panel);
 }

@@ -168,9 +168,7 @@ export function createPanelDialog({ settings, onSettingsChange, onCreate }) {
   // Rack presets grow the work grid (never shrink it) so the panel fits with
   // room around it. Generic presets leave the work area untouched.
   function fitGridToPreset(preset) {
-    // This dialog creates a plain box in the preset's authored orientation, so
-    // ignore rack-template rotation when growing the work area.
-    const changes = gridFitForPreset(preset, settings, { rotate: false });
+    const changes = gridFitForPreset(preset, settings);
     if (Object.keys(changes).length) onSettingsChange?.(changes);
   }
 

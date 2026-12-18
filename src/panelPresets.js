@@ -31,13 +31,8 @@ export const PANEL_PRESET_GROUPS = [
       { name: '10″ · 2U', w: 254, h: 5, d: 88.9 },
       { name: '10″ · 3U', w: 254, h: 5, d: 133.35 },
       { name: '10″ · 5U', w: 254, h: 5, d: 222.25 },
-      // Taller 10-inch panels are pre-turned 90 degrees on the work plane so
-      // their long side runs along X; the Home preview matches the rotation.
-      { name: '10″ · 6U', w: 254, h: 5, d: 266.7, rotate: true },
-      { name: '10″ · 7U', w: 254, h: 5, d: 311.15, rotate: true },
-      { name: '10″ · 8U', w: 254, h: 5, d: 355.6, rotate: true },
-      { name: '10″ · 9U', w: 254, h: 5, d: 400.05, rotate: true },
-      { name: '10″ · 10U', w: 254, h: 5, d: 444.5, rotate: true },
+      { name: '10″ · 6U', w: 254, h: 5, d: 266.7 },
+      // The 10-inch range ends at 6U; taller templates are 19-inch only.
     ],
   },
 ];
@@ -58,11 +53,11 @@ export const PANEL_TEMPLATES = PANEL_PRESET_GROUPS.flatMap((group) =>
 // Rack presets grow the work grid in clean 50 mm steps so the panel has room.
 const GRID_FIT_STEP_MM = 50;
 
-export function gridFitForPreset(preset, settings, { rotate = preset.rotate === true } = {}) {
+export function gridFitForPreset(preset, settings) {
   const fit = (mm) => Math.ceil(mm / GRID_FIT_STEP_MM) * GRID_FIT_STEP_MM;
   const changes = {};
-  const width = fit(rotate ? preset.d : preset.w);
-  const length = fit(rotate ? preset.w : preset.d);
+  const width = fit(preset.w);
+  const length = fit(preset.d);
   if (width > settings.gridWidth) changes.gridWidth = width;
   if (length > settings.gridLength) changes.gridLength = length;
   return changes;
