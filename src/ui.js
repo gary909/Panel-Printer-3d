@@ -129,7 +129,7 @@ export function createUI({
     return btn;
   }
 
-  function renderAddPanel() {
+  function renderAddPanel({ animate = false } = {}) {
     if (!addTabs || !addList) return;
     const tab = ADD_TABS.find((entry) => entry.id === activeAddTab) || ADD_TABS[0];
     addTabs.querySelectorAll('button').forEach((btn) => {
@@ -155,6 +155,12 @@ export function createUI({
       nodes.push(renderAddItem(item));
     });
     addList.replaceChildren(...nodes);
+    if (animate) {
+      // Replay the subtle enter animation on every tab switch.
+      addList.classList.remove('switching');
+      void addList.offsetWidth;
+      addList.classList.add('switching');
+    }
   }
 
   if (addTabs) {
@@ -166,8 +172,9 @@ export function createUI({
       btn.setAttribute('role', 'tab');
       btn.textContent = tab.label;
       btn.addEventListener('click', () => {
+        if (activeAddTab === tab.id) return;
         activeAddTab = tab.id;
-        renderAddPanel();
+        renderAddPanel({ animate: true });
       });
       addTabs.appendChild(btn);
     });
