@@ -1804,11 +1804,45 @@ section:first-child {
   to { width: 100%; }
 }
 
-.splash-label {
-  margin: 0.75rem 0 0;
+.splash-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  margin-top: 0.75rem;
+  padding: 0 0.7rem;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #111827;
+  color: #fff;
   font-family: ui-monospace, 'Source Code Pro', monospace;
   font-size: 0.78rem;
-  color: #6b7280;
+  line-height: 1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.splash-status-line {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: #fff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.splash-status-line.flash {
+  animation: splash-status-flash 220ms ease-out;
+}
+
+@keyframes splash-status-flash {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ===== Project launcher ==================================================== */
@@ -2227,6 +2261,7 @@ body.home-open #tooltip {
   #home .home-section,
   #splash,
   .splash-box,
+  .splash-status-line.flash,
   #add-panel.appearing,
   #add-list.switching {
     transition-duration: 1ms !important;
