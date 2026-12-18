@@ -4,10 +4,11 @@ export const RACK_U_HEIGHT = 44.45;
 export const RACK_EAR_INSET = 8.74;
 export const RACK_SLOT_WIDTH = 7.1;
 export const RACK_SLOT_LENGTH = 9.5;
-export const RACK_ROW_SPACING = 31.75; // two mounting rows per rack unit
+export const RACK_EDGE_INSET = 6.35; // mounting row centres 0.25 in from top/bottom edges
 
 // Returns vertical obround slot specs { x, z, w, d } centred on the panel.
-// Each ear gets two slots per rack unit (1U -> 4 total, 2U -> 8, 3U -> 12).
+// Every rack panel gets one pair of slots per ear (4 total), placed on the EIA
+// outer rail rows 6.35 mm from the top and bottom panel edges.
 export function rackEarSlots({
   w,
   d,
@@ -25,21 +26,16 @@ export function rackEarSlots({
     Math.max(0.5, width / 2 - sw / 2 - 0.4)
   );
   const earX = width / 2 - safeInset;
-  const units = Math.max(1, Math.round(depth / RACK_U_HEIGHT));
-  const unitDepth = depth / units;
-  const rowOffset = Math.min(
-    RACK_ROW_SPACING / 2,
-    Math.max(0, unitDepth / 2 - sh / 2 - 0.6)
+  const edgeInset = Math.min(
+    RACK_EDGE_INSET,
+    Math.max(0, depth / 2 - sh / 2 - 0.4)
   );
-  const offsets = rowOffset > 0.05 ? [-rowOffset, rowOffset] : [0];
+  const rowZ = depth / 2 - edgeInset;
+  const offsets = rowZ > 0.05 ? [-rowZ, rowZ] : [0];
   const slots = [];
-  for (let u = 0; u < units; u += 1) {
-    const centerZ = -depth / 2 + unitDepth * (u + 0.5);
-    for (const dz of offsets) {
-      const z = centerZ + dz;
-      slots.push({ x: -earX, z, w: sw, d: sh });
-      slots.push({ x: earX, z, w: sw, d: sh });
-    }
+  for (const z of offsets) {
+    slots.push({ x: -earX, z, w: sw, d: sh });
+    slots.push({ x: earX, z, w: sw, d: sh });
   }
   return slots;
 }
