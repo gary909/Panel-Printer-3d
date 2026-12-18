@@ -126,7 +126,7 @@ function buildPotMarkings() {
   const args = [POT_PRESETS, POT_DEFAULTS, 'markingPot', 'markingPot'];
   return [
     ...markingPresets(...args, false, 'Pot markings'),
-    ...markingPresets(...args, true, 'Pot markings with numbers'),
+    ...markingPresets(...args, true, 'Pots with numbers'),
   ];
 }
 
@@ -134,7 +134,7 @@ function buildSliderMarkings() {
   const args = [SLIDER_PRESETS, SLIDER_DEFAULTS, 'markingSlider', 'markingSlider'];
   return [
     ...markingPresets(...args, false, 'Slider markings'),
-    ...markingPresets(...args, true, 'Slider markings with numbers'),
+    ...markingPresets(...args, true, 'Sliders with numbers'),
   ];
 }
 
