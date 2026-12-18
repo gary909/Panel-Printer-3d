@@ -880,6 +880,10 @@ function beginPlacement(mesh, type, params, reuseGhost, options = {}) {
     hole: options.hole === true,
     liftToPanel: options.liftToPanel === true,
     itemId: options.itemId ?? type,
+    // Factories rest their geometry on y = 0 by offsetting the mesh itself;
+    // keep that offset so placement doesn't sink the shape into the work plane.
+    groundOffset: mesh.position.y,
+    baseY: 0,
     pointer: null,
     inside: false,
     positioned: false,
@@ -944,8 +948,10 @@ function repositionPlacementGhost() {
   const halfL = Math.max(1, settings.gridLength || 200) / 2;
   const x = Math.max(-halfW, Math.min(halfW, snap(point.x)));
   const z = Math.max(-halfL, Math.min(halfL, snap(point.z)));
-  const y = placement.liftToPanel ? panelTopLift() : 0;
-  placement.ghost.position.set(x, y, z);
+  // Lift the grounded shape's base: 0 on the work plane, panel top for markings.
+  const baseY = placement.liftToPanel ? panelTopLift() : 0;
+  placement.baseY = baseY;
+  placement.ghost.position.set(x, placement.groundOffset + baseY, z);
   placement.ghost.visible = true;
   placement.positioned = true;
   showCoordinateGuide(x, z, 'placement');
@@ -1034,7 +1040,7 @@ function updatePlacementFromEvent(event) {
 
 function confirmPlacement() {
   if (!placement || placement.positioned === false) return;
-  const { type, params, ghost, originals, reuseGhost, hole } = placement;
+  const { type, params, ghost, originals, reuseGhost, hole, baseY } = placement;
   const position = ghost.position.clone();
   placement = null;
   scene.remove(ghost);
@@ -1045,13 +1051,14 @@ function confirmPlacement() {
   let mesh = ghost;
   if (reuseGhost) {
     mesh.visible = true;
+    mesh.position.copy(position);
   } else {
     disposeMeshResources(ghost);
     mesh = SHAPE_FACTORIES[type](params);
+    // Factories ground the mesh with their own position.y, so add the placement
+    // base height (0 on the work plane, panel top + epsilon for lifted items).
+    mesh.position.set(position.x, mesh.position.y + baseY, position.z);
   }
-  // Factories build grounded at y = 0: the ghost's x/z place the shape and its
-  // y lifts markings onto the panel top (0 for everything else).
-  mesh.position.copy(position);
   commitShape(mesh, { hole });
 }
 
