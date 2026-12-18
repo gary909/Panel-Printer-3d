@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createReferenceImage } from './reference.js';
+import { createRackPanel } from './shapes.js';
 
 const STORAGE_KEY = 'panel-printer-3d:project';
 
@@ -115,7 +116,15 @@ function objectFromJSON(json) {
       reference.rotation.setFromQuaternion(reference.quaternion);
       return reference;
     }
-    const geometry = geometryFromJSON(json.geometry);
+    let geometry = geometryFromJSON(json.geometry);
+    // Rack panels are regenerated from their stored params so older projects
+    // pick up the current (horizontal) mounting-slot geometry on load.
+    if (json.shapeType === 'rackPanel' && json.params) {
+      const fresh = createRackPanel(json.params);
+      geometry.dispose();
+      geometry = fresh.geometry;
+      fresh.material.dispose();
+    }
     const material = new THREE.MeshStandardMaterial({
       color: json.color,
       roughness: 0.55,

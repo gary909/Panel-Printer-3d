@@ -131,10 +131,12 @@ export function createBox({ w = 20, h = 20, d = 20, bevel = 0, steps = 3, color 
   return mesh;
 }
 
-// Vertical obround (stadium) through-cutter for one rack ear slot, centred on
+// Horizontal obround (stadium) through-cutter for one rack ear slot, centred on
 // y = 0 and extruded well past both panel faces so the subtraction is clean.
-function rackSlotCutterGeometry(slotW, slotLength, height) {
-  const width = Math.max(0.5, slotW);
+// `slotWidth` is the short vertical side (Z) and `slotLength` the long
+// horizontal side (X).
+function rackSlotCutterGeometry(slotWidth, slotLength, height) {
+  const width = Math.max(0.5, slotWidth);
   const length = Math.max(width, slotLength);
   const r = width / 2;
   const cy = length / 2 - r;
@@ -154,8 +156,10 @@ function rackSlotCutterGeometry(slotW, slotLength, height) {
     bevelEnabled: false,
     curveSegments: 1,
   });
-  // Extrude runs along +Z; lay it along +Y and centre on y = 0.
+  // Extrude runs along +Z; lay it along +Y and centre on y = 0, then turn the
+  // long stadium axis from Z to X so the slot lies horizontally across the ear.
   geometry.rotateX(-Math.PI / 2);
+  geometry.rotateY(Math.PI / 2);
   geometry.translate(0, -height / 2, 0);
   return geometry;
 }
@@ -175,7 +179,9 @@ export function createRackPanel({
   const slots = rackEarSlots({ w: width, d: depth, inset, slotW, slotH });
   let geometry = new THREE.BoxGeometry(width, thick, depth);
   for (const slot of slots) {
-    const cutter = rackSlotCutterGeometry(slot.w, slot.d, thick + 4);
+    // slot.d is the short vertical side (cutter diameter), slot.w the long
+    // horizontal side.
+    const cutter = rackSlotCutterGeometry(slot.d, slot.w, thick + 4);
     cutter.translate(slot.x, 0, slot.z);
     const next = subtractGeometries(geometry, cutter);
     geometry.dispose();
@@ -607,8 +613,10 @@ export function bakeScaleIntoParams(mesh) {
       mul('bevel', (s.x + s.y + s.z) / 3);
       if (mesh.userData.shapeType === 'rackPanel') {
         mul('inset', s.x);
-        mul('slotW', s.x);
-        mul('slotH', s.z);
+        // slotH is the long horizontal (X) side; slotW is the short vertical
+        // (Z) side.
+        mul('slotH', s.x);
+        mul('slotW', s.z);
       }
       break;
     case 'cylinder':

@@ -58,16 +58,19 @@ function templatePreview(template, index = 0) {
       const cutouts = slots.map((slot) => {
         const cx = x + (slot.x + w / 2) * scale;
         const cy = y + (slot.z + d / 2) * scale;
-        // Keep the tiny 1U slot readable in the thumbnail while keeping
-        // the layout proportional.
-        const rw = Math.max(slot.w * scale, 2.2);
-        const rh = Math.max(slot.d * scale, 2.6);
+        // Keep the tiny 1U slot readable in the thumbnail while scaling both
+        // sides together so its horizontal obround shape stays proportional.
+        const rawW = slot.w * scale;
+        const rawH = slot.d * scale;
+        const boost = Math.max(1, 2.6 / Math.max(rawW, rawH));
+        const rw = rawW * boost;
+        const rh = rawH * boost;
         return {
           x: (cx - rw / 2).toFixed(2),
           y: (cy - rh / 2).toFixed(2),
           width: rw.toFixed(2),
           height: rh.toFixed(2),
-          rx: (rw / 2).toFixed(2),
+          rx: (Math.min(rw, rh) / 2).toFixed(2),
         };
       });
       const attrs = (r) => `x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="${r.rx}"`;
