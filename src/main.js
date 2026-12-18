@@ -276,8 +276,18 @@ handleResize(renderer, () => camera, container);
 
 // Smooth camera transitions for the view buttons (home / fit / zoom).
 let viewTween = null;
-function flyTo(pos, tgt, ms = 380, zoom = null) {
-  viewTween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos.clone(), t1: tgt.clone(), s: performance.now(), ms, z0: camera.zoom, z1: zoom === null ? camera.zoom : zoom };
+function flyTo(pos, tgt, ms = 380, zoom = null, done = null) {
+  viewTween = {
+    p0: camera.position.clone(),
+    t0: controls.target.clone(),
+    p1: pos.clone(),
+    t1: tgt.clone(),
+    s: performance.now(),
+    ms,
+    z0: camera.zoom,
+    z1: zoom === null ? camera.zoom : zoom,
+    done,
+  };
 }
 function updateViewTween(now) {
   if (!viewTween) return;
@@ -290,7 +300,10 @@ function updateViewTween(now) {
     camera.zoom = v.z0 + (v.z1 - v.z0) * e;
     camera.updateProjectionMatrix();
   }
-  if (k >= 1) viewTween = null;
+  if (k >= 1) {
+    viewTween = null;
+    if (v.done) v.done();
+  }
 }
 controls.addEventListener("start", () => { viewTween = null; });
 
@@ -345,6 +358,13 @@ function setActiveCamera(cam) {
   controls.update();
 }
 
+function updateProjectionButton() {
+  if (!projBtn) return;
+  projBtn.textContent = isOrtho ? "2D" : "3D";
+  projBtn.dataset.tip = isOrtho ? "Switch to perspective view" : "Switch to flat (orthographic) view";
+  projBtn.classList.toggle("active", isOrtho);
+}
+
 function toggleProjection() {
   viewTween = null;
   const target = controls.target.clone();
@@ -367,9 +387,7 @@ function toggleProjection() {
     setActiveCamera(perspectiveCamera);
   }
   controls.update();
-  projBtn.textContent = isOrtho ? "2D" : "3D";
-  projBtn.dataset.tip = isOrtho ? "Switch to perspective view" : "Switch to flat (orthographic) view";
-  projBtn.classList.toggle("active", isOrtho);
+  updateProjectionButton();
 }
 
 projBtn?.addEventListener("click", toggleProjection);
@@ -395,13 +413,67 @@ function viewFromAxis(axis) {
     orthoCamera.zoom = 1;
     isOrtho = true;
     setActiveCamera(orthoCamera);
-    projBtn.textContent = "2D";
-    projBtn.dataset.tip = "Switch to perspective view";
-    projBtn.classList.add("active");
+    updateProjectionButton();
   }
   const dir = new THREE.Vector3(axis[0], axis[1], axis[2]).normalize();
   const pos = target.clone().addScaledVector(dir, dist);
   flyTo(pos, target, 320, camera.zoom);
+}
+
+// ---- 2D plan view -----------------------------------------------------------
+// Default view for a panel: flat top-down orthographic. The tiny +Z tilt
+// matches the nav cube's TOP face — OrbitControls cannot sit on the exact pole
+// and this orientation keeps +X right / -Z up.
+const PLAN_VIEW_DIR = new THREE.Vector3(0, 1, 0.02).normalize();
+const PLAN_VIEW_MS = 550;
+const PLAN_VIEW_PAD = 1.35;
+
+// Top-down camera pose for a box plus the view height needed to fit its
+// footprint with padding (aspect aware, independent of thickness).
+function planViewPose(box) {
+  const centre = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const aspect = Math.max(0.01, container.clientWidth / container.clientHeight || 1);
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov) / 2);
+  const needH = Math.max(size.z * PLAN_VIEW_PAD, (size.x * PLAN_VIEW_PAD) / aspect);
+  const distance = Math.max(needH / (2 * tanHalf), controls.minDistance);
+  const target = centre.clone();
+  const position = target.clone().addScaledVector(PLAN_VIEW_DIR, distance);
+  return { target, position, needH };
+}
+
+// Hands the finished tilt over to the orthographic camera, matching the
+// perspective framing so the shift is invisible (at top-down the projection of
+// a horizontal plane is a uniform scale, so the two views agree).
+function finishPlanView(pose) {
+  const distance = Math.max(1e-3, camera.position.distanceTo(controls.target));
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov) / 2);
+  const height = Math.max(1e-3, 2 * tanHalf * distance);
+  const aspect = Math.max(0.01, container.clientWidth / container.clientHeight || 1);
+  orthoCamera = new THREE.OrthographicCamera((-height * aspect) / 2, (height * aspect) / 2, height / 2, -height / 2, perspectiveCamera.near, perspectiveCamera.far);
+  orthoCamera.position.copy(camera.position);
+  orthoCamera.zoom = Math.min(50, Math.max(0.05, height / pose.needH));
+  isOrtho = true;
+  setActiveCamera(orthoCamera);
+  updateProjectionButton();
+}
+
+// Tilt up into the flat 2D view of a panel: in perspective the camera rises to
+// top-down and then becomes orthographic; if already orthographic it just
+// tilts/frames in that camera.
+function enterPanelPlanView(panel) {
+  if (!panel) return;
+  const box = objectBox(panel);
+  if (box.isEmpty()) return;
+  const pose = planViewPose(box);
+  viewTween = null;
+  if (isOrtho) {
+    const height = Math.max(1e-3, orthoCamera.top - orthoCamera.bottom);
+    const zoom = Math.min(50, Math.max(0.05, height / pose.needH));
+    flyTo(pose.position, pose.target, PLAN_VIEW_MS, zoom);
+    return;
+  }
+  flyTo(pose.position, pose.target, PLAN_VIEW_MS, null, () => finishPlanView(pose));
 }
 
 const viewCube = createViewCube({
@@ -666,14 +738,15 @@ function commitShape(mesh, options = {}) {
   history.push(commandAdd(mesh));
   updateHistoryUI();
   scheduleSave();
+  return mesh;
 }
 
 function addShape(type, params, options) {
   if (type === 'text') {
     addTextShape();
-    return;
+    return null;
   }
-  commitShape(SHAPE_FACTORIES[type](params), options);
+  return commitShape(SHAPE_FACTORIES[type](params), options);
 }
 
 async function addTextShape() {
@@ -3069,6 +3142,8 @@ async function openProject(id) {
   ui.refresh();
   updateMeasure();
   updateDropButton();
+  const panel = findMainPanel() || objects[0];
+  if (panel) enterPanelPlanView(panel);
   home.hide();
   return true;
 }
@@ -3088,8 +3163,8 @@ async function createPanelFromTemplate(template) {
   }
   const entry = createProject();
   if (!(await openProject(entry.id))) return;
-  addShape('box', { w: template.w, h: template.h, d: template.d }, { mainPanel: true });
-  fitView();
+  const panel = addShape('box', { w: template.w, h: template.h, d: template.d }, { mainPanel: true });
+  enterPanelPlanView(panel);
 }
 
 // Trim the draft name; an empty field keeps the last saved name so a stray
@@ -3200,9 +3275,9 @@ const panelDialog = createPanelDialog({
   settings,
   onSettingsChange: updateSetting,
   onCreate: (params, mainPanel) => {
-    addShape('box', params, { mainPanel: mainPanel !== false });
-    // Frame the new panel: rack sizes are larger than the default work grid.
-    fitView();
+    const panel = addShape('box', params, { mainPanel: mainPanel !== false });
+    // Tilt up into the flat 2D plan view of the new panel.
+    enterPanelPlanView(panel);
   },
 });
 
