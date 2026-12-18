@@ -435,6 +435,16 @@ export function createParaboloid({ r = 10, h = 20, sides = SEGMENTS, color = 0xe
 // --- registry ----------------------------------------------------------------
 
 const param = (key, label, min, max, step = 0.1, unit = true, def = min) => ({ key, label, min, max, step, unit, def });
+const numbersParam = () => ({
+  key: 'numbers',
+  label: 'Numbers',
+  type: 'select',
+  options: [
+    { value: 'off', label: 'Off' },
+    { value: 'on', label: 'On' },
+  ],
+  def: 'off',
+});
 
 export const SHAPE_DEFS = {
   box: { label: 'Box', factory: createBox, params: [param('w', 'Width', 1, 1000, 0.05, true, 20), param('h', 'Height', 1, 1000, 0.05, true, 20), param('d', 'Depth', 1, 1000, 0.05, true, 20), param('bevel', 'Bevel', 0, 5, 0.1, true, 0), param('steps', 'Steps', 1, 8, 1, false, 3)] },
@@ -456,8 +466,8 @@ export const SHAPE_DEFS = {
   paraboloid: { label: 'Paraboloid', factory: createParaboloid, params: [param('r', 'Radius', 1, 100, 0.5, true, 10), param('h', 'Height', 1, 200, 0.5, true, 20), param('sides', 'Sides', 3, 64, 1, false, 48)] },
   reference: { label: 'Reference Image', factory: createReferenceImage, params: [param('w', 'Width', 10, 300, 1, true, 100), param('h', 'Height', 10, 300, 1, true, 100)] },
   markingSection: { label: 'Section box', factory: createSectionBox, params: [param('w', 'Width', 2, 500, 0.5, true, 40), param('d', 'Depth', 2, 500, 0.5, true, 30), param('r', 'Corner radius', 0, 100, 0.5, true, 5), param('line', 'Line width', 0.2, 10, 0.1, true, 1.2), param('t', 'Thickness', 0.1, 5, 0.1, true, 0.4)] },
-  markingPot: { label: 'Pot marking', factory: createPotMarking, params: [param('r', 'Radius', 2, 200, 0.5, true, 18), param('ticks', 'Ticks', 2, 51, 1, false, 11), param('sweep', 'Sweep °', 30, 360, 5, false, 270), param('tickLength', 'Tick length', 1, 20, 0.5, true, 4), param('line', 'Line width', 0.2, 5, 0.1, true, 0.8), param('t', 'Thickness', 0.1, 5, 0.1, true, 0.4)] },
-  markingSlider: { label: 'Slider marking', factory: createSliderMarking, params: [param('length', 'Length', 2, 500, 0.5, true, 40), param('ticks', 'Ticks', 2, 51, 1, false, 11), param('tickLength', 'Tick length', 1, 20, 0.5, true, 4), param('line', 'Line width', 0.2, 5, 0.1, true, 0.8), param('t', 'Thickness', 0.1, 5, 0.1, true, 0.4)] },
+  markingPot: { label: 'Pot marking', factory: createPotMarking, params: [param('r', 'Radius', 2, 200, 0.5, true, 18), param('ticks', 'Ticks', 2, 51, 1, false, 11), param('sweep', 'Sweep °', 30, 360, 5, false, 270), param('tickLength', 'Tick length', 1, 20, 0.5, true, 4), param('line', 'Line width', 0.2, 5, 0.1, true, 0.8), param('t', 'Thickness', 0.1, 5, 0.1, true, 0.4), numbersParam()] },
+  markingSlider: { label: 'Slider marking', factory: createSliderMarking, params: [param('length', 'Length', 2, 500, 0.5, true, 40), param('ticks', 'Ticks', 2, 51, 1, false, 11), param('tickLength', 'Tick length', 1, 20, 0.5, true, 4), param('line', 'Line width', 0.2, 5, 0.1, true, 0.8), param('t', 'Thickness', 0.1, 5, 0.1, true, 0.4), numbersParam()] },
 };
 
 export const SHAPE_FACTORIES = Object.fromEntries(

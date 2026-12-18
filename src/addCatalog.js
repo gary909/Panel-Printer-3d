@@ -88,11 +88,61 @@ const HOLES = [
   ...RECT_HOLES.map(([id, label, w, d]) => hole(id, label, 'box', { w, h: 10, d }, 'holeRect')),
 ];
 
+// Pot / slider presets, each offered as a plain version and a numbered version.
+const POT_DEFAULTS = { r: 18, ticks: 11, sweep: 270, tickLength: 4, line: 0.8, t: 0.4 };
+const SLIDER_DEFAULTS = { length: 40, ticks: 11, tickLength: 4, line: 0.8, t: 0.4 };
+
+const POT_PRESETS = [
+  ['marking-pot', 'Pot 270°', {}],
+  ['marking-pot-fine', 'Pot 270° fine', { ticks: 21 }],
+  ['marking-pot-wide', 'Pot 300°', { sweep: 300 }],
+  ['marking-pot-small', 'Pot small', { r: 12, tickLength: 3, line: 0.7 }],
+  ['marking-pot-large', 'Pot large', { r: 24, tickLength: 5, line: 0.9 }],
+];
+
+const SLIDER_PRESETS = [
+  ['marking-slider', 'Slider 40 mm', {}],
+  ['marking-slider-fine', 'Slider 40 mm fine', { ticks: 21 }],
+  ['marking-slider-60', 'Slider 60 mm', { length: 60 }],
+  ['marking-slider-100', 'Slider 100 mm', { length: 100 }],
+  ['marking-slider-100-fine', 'Slider 100 mm fine', { length: 100, ticks: 21 }],
+];
+
+function markingPresets(presets, defaults, shapeType, icon, numbered, group) {
+  return presets.map(([id, label, overrides]) => ({
+    ...marking(
+      numbered ? `${id}-numbers` : id,
+      label,
+      shapeType,
+      { ...defaults, ...overrides, numbers: numbered ? 'on' : 'off' },
+      icon
+    ),
+    group,
+    tip: `Add ${label.toLowerCase()}${numbered ? ' with numbers' : ''}`,
+  }));
+}
+
+function buildPotMarkings() {
+  const args = [POT_PRESETS, POT_DEFAULTS, 'markingPot', 'markingPot'];
+  return [
+    ...markingPresets(...args, false, 'Pot markings'),
+    ...markingPresets(...args, true, 'Pot markings with numbers'),
+  ];
+}
+
+function buildSliderMarkings() {
+  const args = [SLIDER_PRESETS, SLIDER_DEFAULTS, 'markingSlider', 'markingSlider'];
+  return [
+    ...markingPresets(...args, false, 'Slider markings'),
+    ...markingPresets(...args, true, 'Slider markings with numbers'),
+  ];
+}
+
 const MARKINGS = [
   { id: 'text', kind: 'text', shapeType: 'text', label: 'Text', icon: 'text' },
   marking('marking-section', 'Section box', 'markingSection', { w: 40, d: 30, r: 5, line: 1.2, t: 0.4 }, 'markingSection'),
-  marking('marking-pot', 'Pot marking', 'markingPot', { r: 18, ticks: 11, sweep: 270, tickLength: 4, line: 0.8, t: 0.4 }, 'markingPot'),
-  marking('marking-slider', 'Slider marking', 'markingSlider', { length: 40, ticks: 11, tickLength: 4, line: 0.8, t: 0.4 }, 'markingSlider'),
+  ...buildPotMarkings(),
+  ...buildSliderMarkings(),
 ];
 
 export const ADD_TABS = [

@@ -370,6 +370,16 @@ aside h2 {
   cursor: pointer;
 }
 
+.add-group-title {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--heading);
+}
+
 #zoom-controls {
   position: fixed;
   top: 64px;

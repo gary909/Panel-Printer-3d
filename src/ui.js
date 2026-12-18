@@ -115,7 +115,7 @@ export function createUI({
     btn.type = 'button';
     btn.className = 'shape';
     btn.dataset.addId = item.id;
-    btn.dataset.tip = `Add ${item.label.toLowerCase()}`;
+    btn.dataset.tip = item.tip || `Add ${item.label.toLowerCase()}`;
     const isActive = typeof getAddActiveId === 'function' && getAddActiveId() === item.id;
     if (isActive) {
       btn.classList.add('active');
@@ -139,7 +139,22 @@ export function createUI({
     });
     if (addOptions) addOptions.hidden = tab.id !== 'holes';
     addList.setAttribute('aria-labelledby', `add-tab-${tab.id}`);
-    addList.replaceChildren(...tab.items.map(renderAddItem));
+    const nodes = [];
+    let currentGroup = null;
+    tab.items.forEach((item) => {
+      const itemGroup = item.group || null;
+      if (itemGroup !== currentGroup) {
+        currentGroup = itemGroup;
+        if (itemGroup) {
+          const heading = document.createElement('div');
+          heading.className = 'add-group-title';
+          heading.textContent = itemGroup;
+          nodes.push(heading);
+        }
+      }
+      nodes.push(renderAddItem(item));
+    });
+    addList.replaceChildren(...nodes);
   }
 
   if (addTabs) {
