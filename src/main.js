@@ -366,6 +366,24 @@ function updateProjectionButton() {
   projBtn.classList.toggle("active", isOrtho);
 }
 
+// Return the editor camera to the 3D perspective home pose. Used when opening
+// or creating a panel from the launcher: the previous panel may have left the
+// editor in its flat 2D orthographic view, and the new panel should still tilt
+// up from perspective instead of just panning/zooming in 2D.
+function resetToHomePerspective() {
+  viewTween = null;
+  if (isOrtho) {
+    isOrtho = false;
+    setActiveCamera(perspectiveCamera);
+  }
+  perspectiveCamera.zoom = 1;
+  perspectiveCamera.position.copy(homeView.position);
+  controls.target.copy(homeView.target);
+  perspectiveCamera.updateProjectionMatrix();
+  controls.update();
+  updateProjectionButton();
+}
+
 function toggleProjection() {
   viewTween = null;
   const target = controls.target.clone();
@@ -3176,6 +3194,9 @@ function clearScene() {
 
 async function openProject(id) {
   if (!id) return false;
+  // Coming from the launcher: start from the 3D perspective home view so a new
+  // or reopened panel always tilts up into the flat 2D plan view.
+  if (document.body.classList.contains("home-open")) resetToHomePerspective();
   const project = getProject(id);
   const loaded = await loadProjectScene(id);
   if (loaded.readOnly) {
