@@ -196,6 +196,9 @@ aside {
   width: 208px;
   padding-top: 8px;
   padding-bottom: 8px;
+  /* Above the bottom-left Settings/help buttons (z-index 20) so an expanded
+     Add panel is never hidden behind them; below tips (25) and modals. */
+  z-index: 21;
 }
 
 #panel {
