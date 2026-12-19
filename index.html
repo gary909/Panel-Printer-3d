@@ -337,8 +337,9 @@
         <div class="export-formats">
           <button type="button" data-format="stl">.stl</button>
           <button type="button" data-format="obj">.obj</button>
-          <button type="button" data-format="glb">gltf (.glb)</button>
+          <button type="button" data-format="glb" data-tip="Keeps display colours for viewing; does not assign multi-material printer filaments">gltf (.glb)</button>
         </div>
+        <p class="export-note export-colour-note hint" id="export-colour-note"><strong>Colour is for preview and organisation.</strong> STL and OBJ contain geometry only. GLB keeps display colours for viewing, but does not assign printer filaments. Multi-colour printing requires separate parts or colour/extruder assignments in your slicer.</p>
       </div>
     </div>
 

@@ -1583,6 +1583,18 @@ section:first-child {
   font-weight: 600;
 }
 
+.export-colour-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.export-colour-note strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 #settings-dialog h2,
 #save-as-dialog h2,
 #create-panel-dialog h2,
