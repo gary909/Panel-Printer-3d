@@ -14,4 +14,18 @@ const projects = {
   flushScene: (payload) => ipcRenderer.sendSync('projects:flush', payload),
 };
 
-contextBridge.exposeInMainWorld('panelPrinter', { projects });
+const menu = {
+  // Native menu actions arrive as validated names only. Returns an unsubscribe
+  // function so future UI callers can clean up if needed.
+  onAction: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const allowed = new Set(['licences']);
+    const listener = (_event, action) => {
+      if (allowed.has(action)) callback(action);
+    };
+    ipcRenderer.on('menu:action', listener);
+    return () => ipcRenderer.removeListener('menu:action', listener);
+  },
+};
+
+contextBridge.exposeInMainWorld('panelPrinter', { projects, menu });

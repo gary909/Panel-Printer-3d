@@ -1,5 +1,5 @@
 import { SHAPE_DEFS, DEFAULT_PANEL_COLOR } from './shapes.js';
-import { TEXT_PARAM_SPECS } from './text.js';
+import { TEXT_PARAM_SPECS, ensureFontPreviews } from './text.js';
 import { getUnit, DEFAULT_SETTINGS, fromMm, toMm, formatLength } from './settings.js';
 import { ADD_TABS, ADD_ICONS } from './addCatalog.js';
 
@@ -273,6 +273,13 @@ export function createUI({
   const referenceOnTop = document.getElementById("reference-ontop");
   const referenceFacing = document.getElementById("reference-facing");
   const shapeOnlyRows = Array.from(document.querySelectorAll(".js-shape-only"));
+  // Only one custom Font picker popup can be open at a time.
+  let openFontPicker = null;
+  document.addEventListener("pointerdown", (event) => {
+    if (openFontPicker && !openFontPicker.wrap.contains(event.target)) {
+      openFontPicker.close();
+    }
+  });
 
   referenceUpload?.addEventListener("click", () => referenceFile.click());
   referenceFile?.addEventListener("change", async (event) => {
@@ -406,6 +413,125 @@ export function createUI({
       partner.field.value = partner.format(next);
     };
     specs.forEach((spec) => {
+      if (spec.type === 'select' && spec.fontPicker) {
+        ensureFontPreviews();
+        const row = document.createElement('div');
+        row.className = 'dim-row font-picker-row';
+        const rowLabel = document.createElement('label');
+        rowLabel.textContent = spec.label;
+        const wrap = document.createElement('div');
+        wrap.className = 'font-picker';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'font-picker-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        const menu = document.createElement('div');
+        menu.className = 'font-picker-menu';
+        menu.hidden = true;
+        menu.setAttribute('role', 'listbox');
+        menu.setAttribute('aria-label', spec.label);
+        const options = spec.options || [];
+        current[spec.key] = current[spec.key] ?? spec.def;
+
+        let buttons = [];
+        let selectedIndex = 0;
+        const selectedChoice = () => options.find((choice) => choice.value === current[spec.key]) || options[0];
+
+        const syncSelected = () => {
+          const choice = selectedChoice();
+          selectedIndex = Math.max(0, options.findIndex((entry) => entry.value === current[spec.key]));
+          buttons.forEach((button, index) => {
+            const selected = index === selectedIndex;
+            button.classList.toggle('selected', selected);
+            button.setAttribute('aria-selected', String(selected));
+          });
+          trigger.textContent = choice ? choice.label : '';
+          trigger.style.fontFamily = choice && choice.previewFamily ? `"${choice.previewFamily}", sans-serif` : '';
+        };
+
+        const close = (focusTrigger = false) => {
+          if (menu.hidden) return;
+          menu.hidden = true;
+          wrap.classList.remove('open');
+          trigger.setAttribute('aria-expanded', 'false');
+          if (openFontPicker && openFontPicker.wrap === wrap) openFontPicker = null;
+          if (focusTrigger) trigger.focus();
+        };
+
+        const open = () => {
+          if (openFontPicker && openFontPicker.wrap !== wrap) openFontPicker.close();
+          menu.hidden = false;
+          wrap.classList.add('open');
+          trigger.setAttribute('aria-expanded', 'true');
+          openFontPicker = { wrap, close: () => close(false) };
+          syncSelected();
+          buttons[selectedIndex]?.focus();
+        };
+
+        const choose = (value) => {
+          current[spec.key] = value;
+          syncSelected();
+          close(true);
+          onChange({ ...current });
+          onCommit();
+        };
+
+        buttons = options.map((choice) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'font-picker-option';
+          button.setAttribute('role', 'option');
+          button.dataset.value = choice.value;
+          button.textContent = choice.label;
+          if (choice.previewFamily) button.style.fontFamily = `"${choice.previewFamily}", sans-serif`;
+          button.addEventListener('click', () => choose(choice.value));
+          menu.appendChild(button);
+          return button;
+        });
+
+        syncSelected();
+        trigger.addEventListener('click', () => {
+          if (menu.hidden) open();
+          else close(true);
+        });
+        trigger.addEventListener('keydown', (event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            open();
+          } else if (event.key === 'Escape' && !menu.hidden) {
+            event.preventDefault();
+            event.stopPropagation();
+            close(true);
+          }
+        });
+        menu.addEventListener('keydown', (event) => {
+          const currentIndex = Math.max(0, buttons.indexOf(document.activeElement));
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            close(true);
+          } else if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            buttons[(currentIndex + 1) % buttons.length]?.focus();
+          } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            buttons[(currentIndex - 1 + buttons.length) % buttons.length]?.focus();
+          } else if (event.key === 'Home') {
+            event.preventDefault();
+            buttons[0]?.focus();
+          } else if (event.key === 'End') {
+            event.preventDefault();
+            buttons[buttons.length - 1]?.focus();
+          } else if (event.key === 'Tab') {
+            close(false);
+          }
+        });
+        wrap.append(trigger, menu);
+        row.append(rowLabel, wrap);
+        dimContainer.appendChild(row);
+        return;
+      }
       if (spec.type === 'select') {
         const selectRow = document.createElement('div');
         selectRow.className = 'dim-row';
@@ -643,13 +769,14 @@ export function createUI({
   return { refresh, setGizmoState, setTransformValues, setHistoryState, setClipboardState };
 }
 
-export function createSettingsPanel({ settings, onUpdate }) {
+export function createSettingsPanel({ settings, onUpdate, onOpenLicences }) {
   const btn = document.getElementById('settings-btn');
   const modal = document.getElementById('settings-modal');
   const dialog = document.getElementById('settings-dialog');
   // First interactive control, so opening the dialog can hand focus to it.
   const firstField = dialog?.querySelector('button, input, select');
   const closeBtn = document.getElementById('s-close');
+  const licencesBtn = document.getElementById('licences-btn');
   const bgInput = document.getElementById('s-bg');
   const bgReset = document.getElementById('s-bg-reset');
   const bgPresets = Array.from(document.querySelectorAll('.bg-preset'));
@@ -706,6 +833,10 @@ export function createSettingsPanel({ settings, onUpdate }) {
 
   btn.addEventListener('click', openModal);
   closeBtn.addEventListener('click', closeModal);
+  licencesBtn?.addEventListener('click', () => {
+    closeModal();
+    onOpenLicences?.();
+  });
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });

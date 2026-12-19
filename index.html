@@ -289,6 +289,7 @@
         <div class="s-row"><label>Work grid length</label>
           <span class="field-group"><input id="s-gridl" type="number" min="1" /><span class="field-unit" id="s-gridl-unit">mm</span></span>
         </div>
+        <button id="licences-btn" type="button">Third-party licences</button>
         <button id="s-close">Close</button>
       </div>
     </div>
@@ -433,6 +434,20 @@
         <div class="save-as-actions">
           <button type="button" id="text-add-cancel">Cancel</button>
           <button type="button" id="text-add-confirm">Add text</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="licences-modal" class="fade">
+      <div id="licences-dialog" role="dialog" aria-modal="true" aria-labelledby="licences-title" tabindex="-1">
+        <div class="licences-head">
+          <h2 id="licences-title">Font &amp; third-party licences</h2>
+          <button type="button" id="licences-close" class="export-close" aria-label="Close" title="Close">×</button>
+        </div>
+        <p class="hint">Licence texts for fonts and open-source software bundled with Panel Printer 3D.</p>
+        <pre id="licences-text"></pre>
+        <div class="licences-actions">
+          <button type="button" id="licences-done">Close</button>
         </div>
       </div>
     </div>

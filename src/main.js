@@ -45,6 +45,7 @@ import { playIntro } from './intro.js';
 import { createHome } from './home.js';
 import { createSaveAsDialog } from './saveAs.js';
 import { createTextDialog } from './textDialog.js';
+import { createLicencesDialog } from './licencesDialog.js';
 import { createPanelDialog } from './createPanelDialog.js';
 import { gridFitForPreset } from './panelPresets.js';
 import { createTextMesh, rebuildTextMesh, rebuildTextMeshSync, DEFAULT_TEXT_PARAMS, TEXT_PARAM_SPECS } from './text.js';
@@ -514,7 +515,11 @@ const viewCube = createViewCube({
 // Settings (loaded from localStorage and applied to the scene).
 const settings = loadSettings();
 applySettings(settings);
-createSettingsPanel({ settings, onUpdate: updateSetting });
+const licencesDialog = createLicencesDialog();
+createSettingsPanel({ settings, onUpdate: updateSetting, onOpenLicences: () => licencesDialog.open() });
+window.panelPrinter?.menu?.onAction?.((action) => {
+  if (action === 'licences') licencesDialog.open();
+});
 
 // Help bar toggle (info icon to the right of the settings icon).
 const helpBtn = document.getElementById('help-btn');

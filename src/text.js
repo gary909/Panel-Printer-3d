@@ -4,23 +4,63 @@ import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 
 // Open-source typefaces bundled in public/fonts (see FONTS.md there). Each one is
 // fetched the first time it is used, then cached for the rest of the session.
+// New plain sans-serif families come first; legacy faces keep their existing IDs.
 export const TEXT_FONTS = [
+  { id: "roboto_regular", label: "Roboto", weight: "Regular", preview: { family: "PPF_roboto_regular", file: "roboto_regular.woff2" } },
+  { id: "roboto_bold", label: "Roboto", weight: "Bold", preview: { family: "PPF_roboto_bold", file: "roboto_bold.woff2" } },
+  { id: "inter_regular", label: "Inter", weight: "Regular", preview: { family: "PPF_inter_regular", file: "inter_regular.woff2" } },
+  { id: "inter_bold", label: "Inter", weight: "Bold", preview: { family: "PPF_inter_bold", file: "inter_bold.woff2" } },
+  { id: "ibm_plex_sans_regular", label: "IBM Plex Sans", weight: "Regular", preview: { family: "PPF_ibm_plex_sans_regular", file: "ibm_plex_sans_regular.woff2" } },
+  { id: "ibm_plex_sans_bold", label: "IBM Plex Sans", weight: "Bold", preview: { family: "PPF_ibm_plex_sans_bold", file: "ibm_plex_sans_bold.woff2" } },
+  { id: "barlow_regular", label: "Barlow", weight: "Regular", preview: { family: "PPF_barlow_regular", file: "barlow_regular.woff2" } },
+  { id: "barlow_bold", label: "Barlow", weight: "Bold", preview: { family: "PPF_barlow_bold", file: "barlow_bold.woff2" } },
+  { id: "droid_sans_regular", label: "Droid Sans", weight: "Regular", preview: { family: "PPF_droid_sans_regular", file: "droid_sans_regular.woff2" } },
+  { id: "droid_sans_bold", label: "Droid Sans", weight: "Bold", preview: { family: "PPF_droid_sans_bold", file: "droid_sans_bold.woff2" } },
   { id: "helvetiker_regular", label: "Helvetiker", weight: "Regular" },
   { id: "helvetiker_bold", label: "Helvetiker", weight: "Bold" },
   { id: "optimer_regular", label: "Optimer", weight: "Regular" },
   { id: "optimer_bold", label: "Optimer", weight: "Bold" },
+  { id: "droid_serif_regular", label: "Droid Serif", weight: "Regular", preview: { family: "PPF_droid_serif_regular", file: "droid_serif_regular.woff2" } },
+  { id: "droid_serif_bold", label: "Droid Serif", weight: "Bold", preview: { family: "PPF_droid_serif_bold", file: "droid_serif_bold.woff2" } },
   { id: "gentilis_regular", label: "Gentilis", weight: "Regular" },
   { id: "gentilis_bold", label: "Gentilis", weight: "Bold" },
-  { id: "droid_sans_regular", label: "Droid Sans", weight: "Regular" },
-  { id: "droid_sans_bold", label: "Droid Sans", weight: "Bold" },
-  { id: "droid_serif_regular", label: "Droid Serif", weight: "Regular" },
-  { id: "droid_serif_bold", label: "Droid Serif", weight: "Bold" },
 ];
 
 export const TEXT_FONT_OPTIONS = TEXT_FONTS.map((font) => ({
   value: font.id,
   label: `${font.label} ${font.weight}`,
+  previewFamily: font.preview ? font.preview.family : null,
 }));
+
+const previewLoaded = new Set();
+const previewPromises = [];
+
+// Load the WOFF2 previews used by the custom Font picker. They are only for
+// UI labels; 3D geometry still comes from the .typeface.json files.
+export function ensureFontPreviews() {
+  if (typeof document === "undefined" || typeof FontFace === "undefined" || !document.fonts) {
+    return Promise.resolve();
+  }
+  TEXT_FONTS.forEach((font) => {
+    if (!font.preview || previewLoaded.has(font.id)) return;
+    previewLoaded.add(font.id);
+    const url = new URL(`${import.meta.env.BASE_URL}fonts/preview/${font.preview.file}`, document.baseURI).href;
+    const face = new FontFace(font.preview.family, `url("${url}") format("woff2")`, {
+      style: "normal",
+      weight: "normal",
+    });
+    previewPromises.push(
+      face.load()
+        .then((loaded) => {
+          document.fonts.add(loaded);
+        })
+        .catch((error) => {
+          console.warn(`Font preview failed: ${font.id}`, error);
+        })
+    );
+  });
+  return Promise.all(previewPromises);
+}
 
 const TEXT_SIZE = 10; // world units — the size text has always been created at
 
@@ -35,7 +75,7 @@ export const DEFAULT_TEXT_PARAMS = {
 
 // Rows shown in the inspector for a text shape (see renderDimensions in ui.js).
 export const TEXT_PARAM_SPECS = [
-  { key: "font", label: "Font", type: "select", options: TEXT_FONT_OPTIONS, def: DEFAULT_TEXT_PARAMS.font },
+  { key: "font", label: "Font", type: "select", options: TEXT_FONT_OPTIONS, def: DEFAULT_TEXT_PARAMS.font, fontPicker: true },
   {
     key: "orientation",
     label: "Orientation",
