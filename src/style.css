@@ -1693,7 +1693,8 @@ section:first-child {
 #licences-modal {
   position: fixed;
   inset: 0;
-  z-index: 35;
+  /* Above the project launcher (#home z-index 5000), below the intro splash. */
+  z-index: 6000;
   display: flex;
   align-items: center;
   justify-content: center;
