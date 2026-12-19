@@ -1032,6 +1032,7 @@ function beginLineDraw(item) {
     baseLength: Math.max(0.5, Number(params.length) || 40),
   };
   hideLineStart(lineHandles);
+  updateLineHint();
 }
 
 // Add-panel item handler (catalogue in addCatalog.js): shapes go on the work
@@ -1210,6 +1211,7 @@ function confirmLinePlacement() {
     ld.end = null;
     placement.ghost.visible = false;
     updateLineDrawStart(ld.start, placement.baseY || 0);
+    updateLineHint();
     return;
   }
   const end = ld.end;
@@ -1221,6 +1223,7 @@ function confirmLinePlacement() {
   const { params, ghost, originals, baseY } = placement;
   const start = { ...ld.start };
   placement = null;
+  updateLineHint();
   renderer.domElement.style.cursor = '';
   setPlacingButton(null);
   hideCoordinateGuide();
@@ -1272,6 +1275,7 @@ function cancelPlacement() {
   if (!placement) return;
   const { ghost, originals } = placement;
   placement = null;
+  updateLineHint();
   scene.remove(ghost);
   restorePlacementGhost(ghost, originals);
   disposeMeshResources(ghost);
@@ -1470,7 +1474,28 @@ function onToggleLock() {
 // Fades up while one of the curved arrows is being dragged (or while the rotate
 // gizmo is lit) and fades back down on release.
 const rotateHint = document.getElementById("rotate-hint");
+const lineHint = document.getElementById("line-hint");
 let rotateDragActive = false;
+
+const LINE_HINT_TEXT = {
+  start: 'Click start and end points · <strong>Shift</strong> snaps 45° · <strong>Esc</strong> cancels',
+  finish: 'Click the end point · <strong>Shift</strong> snaps 45° · <strong>Esc</strong> cancels',
+  drag: 'Hold <strong>Shift</strong> to snap the endpoint to 45°',
+};
+
+// Update the line-tool tip from the draw/endpoint-drag state.
+function updateLineHint() {
+  if (!lineHint) return;
+  let mode = null;
+  if (placement && placement.lineDraw) mode = placement.lineDraw.start ? 'finish' : 'start';
+  else if (lineDrag) mode = 'drag';
+  lineHint.classList.toggle('show', mode !== null);
+  if (mode !== null && lineHint.dataset.mode !== mode) {
+    lineHint.dataset.mode = mode;
+    lineHint.innerHTML = LINE_HINT_TEXT[mode];
+  }
+  if (mode === null) delete lineHint.dataset.mode;
+}
 
 function updateRotateHint() {
   if (!rotateHint) return;
@@ -2849,6 +2874,7 @@ function startLineEndpointDrag(id, raycaster) {
     before: lineSnapshot(mesh),
   };
   activeHandle = id;
+  updateLineHint();
   hideResizeMeasures(resizeFrame);
 }
 
@@ -2887,6 +2913,7 @@ function endLineEndpointDrag() {
   const { object, before } = lineDrag;
   lineDrag = null;
   activeHandle = null;
+  updateLineHint();
   const after = lineSnapshot(object);
   const changed =
     before.position.equals(after.position) === false ||

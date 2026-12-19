@@ -973,17 +973,19 @@ section:first-child {
   display: none;
 }
 
-/* The rotate tip fades up while a curved arrow is dragged (or the rotate gizmo is
-   lit) and fades back down on release. `visibility` is delayed so it stays visible
-   for the fade-out and then stops taking part in hit-testing. */
-#rotate-hint {
+/* The rotate/line tips fade up while their interaction is active and fade back
+   down afterwards. `visibility` is delayed so they stay visible for the
+   fade-out and then stop taking part in hit-testing. */
+#rotate-hint,
+#line-hint {
   opacity: 0;
   transform: translateY(10px);
   visibility: hidden;
   transition: opacity 180ms ease, transform 180ms ease, visibility 0s linear 180ms;
 }
 
-#rotate-hint.show {
+#rotate-hint.show,
+#line-hint.show {
   opacity: 1;
   transform: translateY(0);
   visibility: visible;
