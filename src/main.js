@@ -822,7 +822,7 @@ function setPlacingButton(itemId) {
 }
 
 // Placeable markings with pre-add inspector controls. Line length comes from
-// the clicked endpoints, so only its stroke width and thickness are shown.
+// the clicked endpoints, so only its stroke width and height are shown.
 const PLACEMENT_INSPECTOR_TYPES = new Set(['markingLine', 'markingSection']);
 const PLACEMENT_HIDDEN_PARAMS = { markingLine: ['length'] };
 
