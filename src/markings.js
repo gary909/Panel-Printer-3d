@@ -178,6 +178,15 @@ export function createSectionBox({ w = 40, d = 30, r = 5, line = 1.2, t = DEFAUL
   return finalizeMarking(geometry, 'markingSection', { w: width, d: depth, r: radius, line: border, t: thick });
 }
 
+export function createLineMarking({ length = 40, line = 1, t = DEFAULT_EXTRUDE } = {}) {
+  const len = Math.max(0.5, length);
+  const width = Math.max(0.05, line);
+  const thick = Math.max(0.05, t);
+  const geometry = new THREE.BoxGeometry(len, thick, width);
+  geometry.translate(0, thick / 2, 0);
+  return finalizeMarking(geometry, 'markingLine', { length: len, line: width, t: thick });
+}
+
 export function createPotMarking({ r = 18, ticks = 11, sweep = 270, tickLength = 4, line = 0.8, t = DEFAULT_EXTRUDE, numbers = 'off', numberAngle = 0 } = {}) {
   const radius = Math.max(1, r);
   const count = Math.max(2, Math.round(ticks));

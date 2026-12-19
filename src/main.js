@@ -20,6 +20,7 @@ import { booleanOperation, combineGroupToMesh, evaluateGeometries } from './bool
 import { createResizeFrame, updateResizeFrame, pickResizeHandle, setHoveredResizeHandle, setResizeFrameInk, showResizeMeasures, hideResizeMeasures, showRotationChip, hideRotationChip } from './resizeFrame.js';
 import { unionBounds, cornerPoints, cornerTarget, heightTarget, applyCornerScale, applyHeightScale, resetSnapshots, EDGE_HANDLES, edgeTarget } from './selectionResize.js';
 import { createRotationHandles, updateRotationHandles, pickRotationHandle, setHoveredRotationHandle, setRotationHandlesInk } from './rotationHandles.js';
+import { createLineHandles, updateLineHandles, pickLineHandle, setHoveredLineHandle, setLineHandlesInk, updateLineStart, hideLineStart } from './lineHandles.js';
 import { createRuler } from './ruler.js';
 import { createPlacementGuide } from './placementGuide.js';
 import { createFreshOutlines, writeFreshStencil } from './freshOutline.js';
@@ -82,6 +83,12 @@ scene.add(resizeFrame.group);
 // Tinkercad-style rotation arrows: four flat yaw arcs plus one pitch arc on top.
 const rotationHandles = createRotationHandles();
 scene.add(rotationHandles.group);
+
+// Draggable end points for a selected line marking, plus the start dot shown
+// while drawing a new line with the two-click tool.
+const lineHandles = createLineHandles();
+scene.add(lineHandles.group);
+scene.add(lineHandles.drawGroup);
 
 // Optional measuring ruler lying on the work plane (added from the toolbar). It
 // owns its own toolbar button and drag handling; it only needs the current snap
@@ -662,6 +669,8 @@ const interaction = createInteraction({
   onPaste: pasteClipboard,
   onDrop: dropSelection,
   pickFrameHandle: (raycaster) => {
+    const lineHandle = pickLineHandle(lineHandles, raycaster);
+    if (lineHandle) return lineHandle;
     if (selectionFrameVisible() === false) return null;
     return pickResizeHandle(resizeFrame, raycaster) ?? pickRotationHandle(rotationHandles, raycaster);
   },
@@ -917,6 +926,114 @@ function panelTopLift() {
   return box.max.y + 0.01;
 }
 
+// ---- line marking drawing & endpoints ---------------------------------------
+// Lines are local-X bars centred on their mesh origin. Two clicked points set
+// the endpoints; Shift constrains the free endpoint to 45-degree steps.
+
+const MIN_LINE_LENGTH = 0.5;
+let lineDrag = null;
+
+function isLineHandle(id) {
+  return id === 'line-start' || id === 'line-end';
+}
+
+function isLineMarking(object) {
+  return Boolean(object && object.isMesh && object.userData && object.userData.shapeType === 'markingLine');
+}
+
+function selectedLineMarking() {
+  if (state.selected.length !== 1) return null;
+  const object = state.selected[0];
+  return isLineMarking(object) ? object : null;
+}
+
+function lineYawFromDelta(dx, dz) {
+  // Local +X maps to world (cos yaw, 0, -sin yaw).
+  return Math.atan2(-dz, dx);
+}
+
+function lineEndpoints(mesh) {
+  const length = Number(mesh.userData.params && mesh.userData.params.length) || 1;
+  mesh.updateMatrixWorld(true);
+  const half = Math.max(MIN_LINE_LENGTH, length) / 2;
+  return {
+    start: new THREE.Vector3(-half, 0, 0).applyMatrix4(mesh.matrixWorld),
+    end: new THREE.Vector3(half, 0, 0).applyMatrix4(mesh.matrixWorld),
+  };
+}
+
+function snapLineValue(value, step) {
+  return step > 0 ? Math.round(value / step) * step : value;
+}
+
+function clampLinePoint(point) {
+  const halfW = Math.max(1, settings.gridWidth || 200) / 2;
+  const halfL = Math.max(1, settings.gridLength || 200) / 2;
+  return {
+    x: Math.max(-halfW, Math.min(halfW, point.x)),
+    z: Math.max(-halfL, Math.min(halfL, point.z)),
+  };
+}
+
+function constrainLineEndpoint(start, raw, { shift = false, step = 0 } = {}) {
+  const rawDx = raw.x - start.x;
+  const rawDz = raw.z - start.z;
+  let x;
+  let z;
+  if (shift) {
+    const dist = Math.hypot(rawDx, rawDz);
+    if (dist < 1e-9) return { x: start.x, z: start.z, length: 0 };
+    const angle = Math.atan2(rawDz, rawDx);
+    const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+    const ux = Math.cos(snapped);
+    const uz = Math.sin(snapped);
+    const along = rawDx * ux + rawDz * uz;
+    if (Math.abs(ux) > 0.999 || Math.abs(uz) > 0.999) {
+      const d = step > 0 ? Math.round(Math.max(0, along) / step) * step : Math.max(0, along);
+      x = start.x + ux * d;
+      z = start.z + uz * d;
+    } else {
+      const comp = Math.round((Math.max(0, along) * Math.SQRT1_2) / step) * step;
+      const resolved = step > 0 ? comp : Math.max(0, along) * Math.SQRT1_2;
+      x = start.x + Math.sign(ux || 1) * resolved;
+      z = start.z + Math.sign(uz || 1) * resolved;
+    }
+  } else {
+    x = snapLineValue(raw.x, step);
+    z = snapLineValue(raw.z, step);
+  }
+  const clamped = clampLinePoint({ x, z });
+  return {
+    x: clamped.x,
+    z: clamped.z,
+    length: Math.hypot(clamped.x - start.x, clamped.z - start.z),
+  };
+}
+
+function updateLineDrawStart(point, baseY) {
+  updateLineStart(lineHandles, {
+    point: new THREE.Vector3(point.x, baseY, point.z),
+    camera,
+    viewportHeight: renderer.domElement.clientHeight,
+    visible: true,
+  });
+}
+
+function beginLineDraw(item) {
+  const params = { ...item.params };
+  beginPlacement(SHAPE_FACTORIES.markingLine(params), 'markingLine', params, false, {
+    liftToPanel: true,
+    itemId: item.id,
+  });
+  placement.lineDraw = {
+    start: null,
+    end: null,
+    point: null,
+    baseLength: Math.max(0.5, Number(params.length) || 40),
+  };
+  hideLineStart(lineHandles);
+}
+
 // Add-panel item handler (catalogue in addCatalog.js): shapes go on the work
 // plane, holes arrive as red cutters sized through the panel, markings/text
 // sit on the panel's top face. Panel dialog and template flows add directly.
@@ -937,6 +1054,10 @@ function onToolbarAdd(itemId) {
     return;
   }
   if (item.kind === 'marking') {
+    if (item.drawLine === true) {
+      beginLineDraw(item);
+      return;
+    }
     beginShapePlacement(item.shapeType, { ...item.params }, { liftToPanel: true, itemId: item.id });
     return;
   }
@@ -957,6 +1078,40 @@ function repositionPlacementGhost() {
   // Lift the grounded shape's base: 0 on the work plane, panel top for markings.
   const baseY = placement.liftToPanel ? panelTopLift() : 0;
   placement.baseY = baseY;
+  if (placement.lineDraw) {
+    const ld = placement.lineDraw;
+    if (!ld.start) {
+      ld.point = { x, z };
+      placement.ghost.visible = false;
+      hideLineStart(lineHandles);
+      placement.positioned = true;
+      showCoordinateGuide(x, z, 'placement');
+      return;
+    }
+    const shift = shiftHeld || placement.shiftKey === true;
+    const end = constrainLineEndpoint(ld.start, { x: point.x, z: point.z }, { shift, step });
+    ld.end = end && end.length >= MIN_LINE_LENGTH ? end : null;
+    if (ld.end) {
+      const dx = ld.end.x - ld.start.x;
+      const dz = ld.end.z - ld.start.z;
+      const length = Math.hypot(dx, dz);
+      placement.ghost.visible = true;
+      placement.ghost.position.set(
+        (ld.start.x + ld.end.x) / 2,
+        placement.groundOffset + baseY,
+        (ld.start.z + ld.end.z) / 2
+      );
+      placement.ghost.rotation.set(0, lineYawFromDelta(dx, dz), 0);
+      placement.ghost.scale.set(length / ld.baseLength, 1, 1);
+      showCoordinateGuide(ld.end.x, ld.end.z, 'placement');
+    } else {
+      placement.ghost.visible = false;
+      showCoordinateGuide(ld.start.x, ld.start.z, 'placement');
+    }
+    updateLineDrawStart(ld.start, baseY);
+    placement.positioned = true;
+    return;
+  }
   placement.ghost.position.set(x, placement.groundOffset + baseY, z);
   placement.ghost.visible = true;
   placement.positioned = true;
@@ -1023,6 +1178,7 @@ function updateMoveCoordinateGuide() {
 
 function updatePlacementFromEvent(event) {
   if (!placement) return;
+  placement.shiftKey = event.shiftKey === true;
   const rect = renderer.domElement.getBoundingClientRect();
   const inside =
     rect.width > 0 &&
@@ -1034,6 +1190,7 @@ function updatePlacementFromEvent(event) {
   placement.inside = inside;
   if (!inside) {
     placement.ghost.visible = false;
+    if (placement.lineDraw) hideLineStart(lineHandles);
     hideCoordinateGuide();
     return;
   }
@@ -1044,8 +1201,47 @@ function updatePlacementFromEvent(event) {
   repositionPlacementGhost();
 }
 
-function confirmPlacement() {
-  if (!placement || placement.positioned === false) return;
+function confirmLinePlacement() {
+  if (!placement || !placement.lineDraw) return;
+  const ld = placement.lineDraw;
+  if (!ld.start) {
+    if (!placement.positioned || !ld.point) return;
+    ld.start = { ...ld.point };
+    ld.end = null;
+    placement.ghost.visible = false;
+    updateLineDrawStart(ld.start, placement.baseY || 0);
+    return;
+  }
+  const end = ld.end;
+  if (!end) return;
+  const dx = end.x - ld.start.x;
+  const dz = end.z - ld.start.z;
+  const length = Math.hypot(dx, dz);
+  if (length < MIN_LINE_LENGTH) return;
+  const { params, ghost, originals, baseY } = placement;
+  const start = { ...ld.start };
+  placement = null;
+  renderer.domElement.style.cursor = '';
+  setPlacingButton(null);
+  hideCoordinateGuide();
+  hideLineStart(lineHandles);
+  scene.remove(ghost);
+  restorePlacementGhost(ghost, originals);
+  disposeMeshResources(ghost);
+  const mesh = SHAPE_FACTORIES.markingLine({ ...params, length });
+  mesh.position.set((start.x + end.x) / 2, mesh.position.y + baseY, (start.z + end.z) / 2);
+  mesh.rotation.y = lineYawFromDelta(dx, dz);
+  commitShape(mesh);
+}
+
+function confirmPlacement(event) {
+  if (!placement) return;
+  if (placement.lineDraw) {
+    if (event) updatePlacementFromEvent(event);
+    confirmLinePlacement();
+    return;
+  }
+  if (placement.positioned === false) return;
   const { type, params, ghost, originals, reuseGhost, hole, autoSubtract, baseY } = placement;
   const position = ghost.position.clone();
   placement = null;
@@ -1081,6 +1277,7 @@ function cancelPlacement() {
   disposeMeshResources(ghost);
   renderer.domElement.style.cursor = '';
   setPlacingButton(null);
+  hideLineStart(lineHandles);
   hideCoordinateGuide();
 }
 
@@ -1088,6 +1285,7 @@ renderer.domElement.addEventListener('pointerleave', () => {
   if (!placement) return;
   placement.inside = false;
   placement.ghost.visible = false;
+  if (placement.lineDraw) hideLineStart(lineHandles);
   hideCoordinateGuide();
 });
 
@@ -2390,13 +2588,28 @@ function updateFrameFromSelection() {
   // selection turns, which would make the handles slide under the pointer.
   const box = frameDrag && frameDrag.rotate ? frameDrag.box : state.selected.length ? unionBounds(state.selected) : null;
   const selected = selectionFrameVisible();
+  const line = selected ? selectedLineMarking() : null;
   const showArrows = rotationArrowsVisible(selected);
   updateResizeFrame(resizeFrame, {
     box,
     camera,
     viewportHeight: renderer.domElement.clientHeight,
-    visible: selected,
+    // A single selected line uses its two endpoint handles instead of the
+    // generic bounding-box handles.
+    visible: selected && !line,
   });
+  if (line) {
+    const endpoints = lineEndpoints(line);
+    updateLineHandles(lineHandles, {
+      start: endpoints.start,
+      end: endpoints.end,
+      camera,
+      viewportHeight: renderer.domElement.clientHeight,
+      visible: true,
+    });
+  } else {
+    updateLineHandles(lineHandles, { visible: false });
+  }
   updateRotationHandles(rotationHandles, {
     box,
     camera,
@@ -2411,7 +2624,11 @@ function updateFrameFromSelection() {
   // moment it returns.
   if (arrowsShown && showArrows === false) setHoveredRotationHandle(rotationHandles, null);
   arrowsShown = showArrows;
-  if (activeHandle && box && selected) showHandleRuler(activeHandle, box);
+  if (activeHandle && !isLineHandle(activeHandle) && box && selected) showHandleRuler(activeHandle, box);
+  // Keep the draw-start marker in step while the pointer moves.
+  if (placement && placement.lineDraw && placement.lineDraw.start && placement.inside) {
+    updateLineDrawStart(placement.lineDraw.start, placement.baseY || 0);
+  }
   // Always keep the angle chip live while a rotation drag is running.
   if (frameDrag && frameDrag.rotate) showRotationReadout(frameDrag.box);
   // Placement owns the cursor while active; otherwise clearing the selection
@@ -2496,6 +2713,16 @@ function showHandleRuler(id, box) {
 }
 
 function frameHandleHover(id) {
+  if (isLineHandle(id)) {
+    activeHandle = id;
+    setHoveredLineHandle(lineHandles, id);
+    setHoveredResizeHandle(resizeFrame, null);
+    setHoveredRotationHandle(rotationHandles, null);
+    hideResizeMeasures(resizeFrame);
+    renderer.domElement.style.cursor = "grab";
+    return;
+  }
+  setHoveredLineHandle(lineHandles, null);
   activeHandle = id;
   setHoveredResizeHandle(resizeFrame, id);
   setHoveredRotationHandle(rotationHandles, id);
@@ -2584,7 +2811,105 @@ function restoreRotateStates(states) {
   scheduleSave();
 }
 
+const LINE_Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+function lineSnapshot(mesh) {
+  return {
+    position: mesh.position.clone(),
+    quaternion: mesh.quaternion.clone(),
+    scale: mesh.scale.clone(),
+    params: { ...mesh.userData.params },
+  };
+}
+
+function restoreLineEndpointState(mesh, state) {
+  if (state.params && mesh.userData.params) {
+    mesh.userData.params = { ...state.params };
+    rebuildShapeGeometry(mesh, mesh.userData.params);
+  }
+  mesh.position.copy(state.position);
+  mesh.quaternion.copy(state.quaternion);
+  mesh.scale.copy(state.scale);
+  ui.refresh();
+  updateMeasure();
+  scheduleSave();
+}
+
+function startLineEndpointDrag(id, raycaster) {
+  const mesh = selectedLineMarking();
+  if (!mesh || mesh.userData.locked === true) return;
+  const endpoints = lineEndpoints(mesh);
+  const fixed = (id === 'line-start' ? endpoints.end : endpoints.start).clone();
+  lineDrag = {
+    id,
+    object: mesh,
+    fixed,
+    baseY: mesh.position.y,
+    scaleX: Math.abs(mesh.scale.x) || 1,
+    before: lineSnapshot(mesh),
+  };
+  activeHandle = id;
+  hideResizeMeasures(resizeFrame);
+}
+
+function moveLineEndpointDrag(raycaster, event) {
+  if (!lineDrag) return;
+  const { object, fixed, baseY, scaleX, id } = lineDrag;
+  const point = horizontalPoint(raycaster, baseY);
+  if (!point) return;
+  const shift = shiftHeld || (event && event.shiftKey === true);
+  const end = constrainLineEndpoint(
+    { x: fixed.x, z: fixed.z },
+    { x: point.x, z: point.z },
+    { shift, step: state.snap }
+  );
+  if (!end || end.length < MIN_LINE_LENGTH) return;
+  const dx = end.x - fixed.x;
+  const dz = end.z - fixed.z;
+  // Dragging the local -X end means local +X points from the moving end back
+  // toward the fixed end.
+  const dirX = id === 'line-end' ? dx : -dx;
+  const dirZ = id === 'line-end' ? dz : -dz;
+  const yaw = lineYawFromDelta(dirX, dirZ);
+  const worldLength = Math.hypot(dx, dz);
+  object.position.set((fixed.x + end.x) / 2, baseY, (fixed.z + end.z) / 2);
+  object.quaternion.setFromAxisAngle(LINE_Y_AXIS, yaw);
+  rebuildShapeGeometry(object, {
+    ...object.userData.params,
+    length: Math.max(MIN_LINE_LENGTH, worldLength / scaleX),
+  });
+  ui.refresh();
+  updateMeasure();
+}
+
+function endLineEndpointDrag() {
+  if (!lineDrag) return;
+  const { object, before } = lineDrag;
+  lineDrag = null;
+  activeHandle = null;
+  const after = lineSnapshot(object);
+  const changed =
+    before.position.equals(after.position) === false ||
+    before.quaternion.equals(after.quaternion) === false ||
+    before.params.length !== after.params.length;
+  if (changed) {
+    history.push({
+      undo: () => restoreLineEndpointState(object, before),
+      redo: () => restoreLineEndpointState(object, after),
+    });
+    updateHistoryUI();
+  }
+  setHoveredLineHandle(lineHandles, null);
+  ui.refresh();
+  updateMeasure();
+  scheduleSave();
+}
+
 function frameDragStart(id, raycaster, event) {
+  if (isLineHandle(id)) {
+    startLineEndpointDrag(id, raycaster);
+    return;
+  }
   if (selectionFrameVisible() === false) return;
   activeHandle = id;
   const box = unionBounds(state.selected);
@@ -2634,6 +2959,10 @@ function snapBasesToPlane(snapshots) {
 }
 
 function frameDragMove(raycaster, event) {
+  if (lineDrag) {
+    moveLineEndpointDrag(raycaster, event);
+    return;
+  }
   if (frameDrag === null) return;
   if (frameDrag.rotate) {
     const { centre, axis, key, startAngle, startY, startX, snapshots: rotateSnapshots } = frameDrag.rotate;
@@ -2703,6 +3032,10 @@ function restoreFrameStates(states) {
 }
 
 function frameDragEnd() {
+  if (lineDrag) {
+    endLineEndpointDrag();
+    return;
+  }
   if (frameDrag === null) return;
   if (frameDrag.rotate) {
     rotationExpandedAxis = null;
@@ -3171,6 +3504,7 @@ function applySettings(s) {
   const ink = controlInk(s.background);
   setResizeFrameInk(resizeFrame, ink);
   setRotationHandlesInk(rotationHandles, ink);
+  setLineHandlesInk(lineHandles, ink);
   freshOutlines.setInk(ink.base);
   applyStudioScale(lights, s.gridWidth, s.gridLength);
   applyShadowTint(ground, s.background);

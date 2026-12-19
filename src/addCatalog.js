@@ -27,6 +27,7 @@ export const ADD_ICONS = {
   holeRound: '<circle cx="12" cy="12" r="8"/><path d="M9 12h6M12 9v6"/>',
   holeRect: '<rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8.5 10l7 4M15.5 10l-7 4"/>',
   markingSection: '<rect x="4" y="5" width="16" height="14" rx="4"/><rect x="8" y="8.5" width="8" height="7" rx="2"/>',
+  markingLine: '<path d="M4 19 20 5"/><circle cx="4" cy="19" r="1.4"/><circle cx="20" cy="5" r="1.4"/>',
   markingPot: '<path d="M5.2 17a9 9 0 1 1 13.6 0"/><path d="M12 3v3M5.8 7.6l2.5 1.8M18.2 7.6 15.7 9.4"/>',
   markingSlider: '<path d="M4 10h16"/><path d="M6.5 10v3.5M9.5 10v2M12 10v3.5M14.5 10v2M17.5 10v3.5"/>',
 };
@@ -141,6 +142,16 @@ function buildSliderMarkings() {
 const MARKINGS = [
   { id: 'text', kind: 'text', shapeType: 'text', label: 'Text', icon: 'text' },
   marking('marking-section', 'Section box', 'markingSection', { w: 40, d: 30, r: 5, line: 1.2, t: 0.4 }, 'markingSection'),
+  {
+    id: 'marking-line',
+    kind: 'marking',
+    shapeType: 'markingLine',
+    label: 'Line',
+    params: { length: 40, line: 1, t: 0.4 },
+    icon: 'markingLine',
+    drawLine: true,
+    tip: 'Draw a line marking (click two points; Shift snaps 45°)',
+  },
   ...buildPotMarkings(),
   ...buildSliderMarkings(),
 ];
