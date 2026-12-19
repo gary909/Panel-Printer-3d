@@ -1496,25 +1496,35 @@ section:first-child {
   font-size: 16px;
 }
 
-.export-close {
+.dialog-close {
   position: absolute;
   top: 8px;
   right: 8px;
-  width: 28px;
-  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel-bg);
   color: var(--muted);
-  font-size: 20px;
-  line-height: 1;
   cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    transform 0.18s ease;
 }
 
-.export-close:hover {
+.dialog-close:hover {
   background: var(--accent-soft);
+  border-color: #ffc3ab;
   color: var(--text);
+  transform: scale(1.05);
+}
+
+.dialog-close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .export-scope {
@@ -1834,7 +1844,7 @@ section:first-child {
   font-weight: 600;
 }
 
-.licences-head .export-close {
+.licences-head .dialog-close {
   position: static;
   flex: 0 0 auto;
 }
@@ -2500,7 +2510,8 @@ section:first-child {
   transform: scale(1.05);
 }
 
-.project-delete svg {
+.project-delete svg,
+.dialog-close svg {
   display: block;
   width: 12px;
   height: 12px;
