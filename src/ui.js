@@ -1,6 +1,11 @@
 import { SHAPE_DEFS, DEFAULT_PANEL_COLOR } from './shapes.js';
 import { TEXT_PARAM_SPECS, ensureFontPreviews } from './text.js';
 import { getUnit, DEFAULT_SETTINGS, fromMm, toMm, formatLength } from './settings.js';
+import {
+  LIGHTING_DEFAULTS,
+  LIGHTING_PRESET_OPTIONS,
+  normalizeLightingSettings,
+} from './lighting.js';
 import { ADD_TABS, ADD_ICONS } from './addCatalog.js';
 
 // Heading shown above a boolean result's operand rows.
@@ -777,6 +782,12 @@ export function createSettingsPanel({ settings, onUpdate, onOpenLicences }) {
   const firstField = dialog?.querySelector('button, input, select');
   const closeBtn = document.getElementById('s-close');
   const licencesBtn = document.getElementById('licences-btn');
+  const lightingPresetSelect = document.getElementById('s-lighting-preset');
+  const lightBrightnessInput = document.getElementById('s-light-brightness');
+  const lightBrightnessValue = document.getElementById('s-light-brightness-value');
+  const lightAngleInput = document.getElementById('s-light-angle');
+  const lightAngleValue = document.getElementById('s-light-angle-value');
+  const lightingResetBtn = document.getElementById('s-lighting-reset');
   const bgInput = document.getElementById('s-bg');
   const bgReset = document.getElementById('s-bg-reset');
   const bgPresets = Array.from(document.querySelectorAll('.bg-preset'));
@@ -787,6 +798,14 @@ export function createSettingsPanel({ settings, onUpdate, onOpenLicences }) {
   const gridLInput = document.getElementById('s-gridl');
   const gridWUnit = document.getElementById('s-gridw-unit');
   const gridLUnit = document.getElementById('s-gridl-unit');
+
+  lightingPresetSelect.innerHTML = '';
+  LIGHTING_PRESET_OPTIONS.forEach((preset) => {
+    const option = document.createElement('option');
+    option.value = preset.value;
+    option.textContent = preset.label;
+    lightingPresetSelect.appendChild(option);
+  });
 
   function syncUnits() {
     const unit = getUnit(settings);
@@ -809,7 +828,18 @@ export function createSettingsPanel({ settings, onUpdate, onOpenLicences }) {
     });
   }
 
+  function syncLighting() {
+    const lighting = normalizeLightingSettings(settings);
+    lightingPresetSelect.value = lighting.lightingPreset;
+    const brightness = Math.round(lighting.lightingBrightness * 100);
+    lightBrightnessInput.value = String(brightness);
+    lightBrightnessValue.textContent = `${brightness}%`;
+    lightAngleInput.value = String(lighting.lightDirection);
+    lightAngleValue.textContent = `${lighting.lightDirection}°`;
+  }
+
   function sync() {
+    syncLighting();
     bgInput.value = settings.background;
     shadowsInput.checked = settings.shadows;
     gridInput.checked = settings.grid;
@@ -820,18 +850,19 @@ export function createSettingsPanel({ settings, onUpdate, onOpenLicences }) {
     syncPresets();
   }
 
-  const openModal = () => {
+  const openModal = ({ section = null } = {}) => {
     sync();
     modal.classList.add('show');
     // Move focus into the dialog so it is announced and its keys are handled.
-    firstField?.focus();
+    if (section === 'lighting') lightingPresetSelect.focus();
+    else firstField?.focus();
   };
   const closeModal = () => {
     modal.classList.remove('show');
     btn.focus();
   };
 
-  btn.addEventListener('click', openModal);
+  btn.addEventListener('click', () => openModal());
   closeBtn.addEventListener('click', closeModal);
   licencesBtn?.addEventListener('click', () => {
     closeModal();
@@ -848,6 +879,23 @@ export function createSettingsPanel({ settings, onUpdate, onOpenLicences }) {
     event.stopPropagation();
   });
 
+  lightingPresetSelect.addEventListener('change', () => {
+    onUpdate({ lightingPreset: lightingPresetSelect.value });
+  });
+  lightBrightnessInput.addEventListener('input', () => {
+    const percent = Number(lightBrightnessInput.value);
+    lightBrightnessValue.textContent = `${percent}%`;
+    onUpdate({ lightingBrightness: percent / 100 });
+  });
+  lightAngleInput.addEventListener('input', () => {
+    const angle = Number(lightAngleInput.value);
+    lightAngleValue.textContent = `${angle}°`;
+    onUpdate({ lightDirection: angle });
+  });
+  lightingResetBtn.addEventListener('click', () => {
+    onUpdate({ ...LIGHTING_DEFAULTS });
+    syncLighting();
+  });
   bgInput.addEventListener('input', () => {
     onUpdate({ background: bgInput.value });
     syncPresets();
@@ -879,6 +927,8 @@ export function createSettingsPanel({ settings, onUpdate, onOpenLicences }) {
   gridLInput.addEventListener('change', () =>
     onUpdate({ gridLength: Math.max(1, Math.round(toMm(Number(gridLInput.value) || 0, settings))) })
   );
+
+  return { sync, open: openModal, close: closeModal };
 }
 
 // A single floating tooltip, shown after a 1s hover delay. Any element with a

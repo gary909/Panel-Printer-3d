@@ -14,18 +14,45 @@ const projects = {
   flushScene: (payload) => ipcRenderer.sendSync('projects:flush', payload),
 };
 
+const MENU_ACTIONS = new Set([
+  'licences',
+  'open-lighting-settings',
+  'lighting-preset:studio',
+  'lighting-preset:soft',
+  'lighting-preset:bright',
+  'lighting-preset:dramatic',
+  'lighting-preset:flat',
+  'lighting-brightness:down',
+  'lighting-brightness:reset',
+  'lighting-brightness:up',
+  'lighting-direction:left',
+  'lighting-direction:reset',
+  'lighting-direction:right',
+]);
+
 const menu = {
   // Native menu actions arrive as validated names only. Returns an unsubscribe
   // function so future UI callers can clean up if needed.
   onAction: (callback) => {
     if (typeof callback !== 'function') return () => {};
-    const allowed = new Set(['licences']);
     const listener = (_event, action) => {
-      if (allowed.has(action)) callback(action);
+      if (MENU_ACTIONS.has(action)) callback(action);
     };
     ipcRenderer.on('menu:action', listener);
     return () => ipcRenderer.removeListener('menu:action', listener);
   },
 };
 
-contextBridge.exposeInMainWorld('panelPrinter', { projects, menu });
+const lighting = {
+  // Keep the native Settings > Lighting checkmarks and value labels in sync.
+  sync: (state) => {
+    if (!state || typeof state !== 'object') return;
+    ipcRenderer.send('settings:lighting-state', {
+      lightingPreset: String(state.lightingPreset || ''),
+      lightingBrightness: Number(state.lightingBrightness),
+      lightDirection: Number(state.lightDirection),
+    });
+  },
+};
+
+contextBridge.exposeInMainWorld('panelPrinter', { projects, menu, lighting });

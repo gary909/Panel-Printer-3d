@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { LIGHTING_PRESETS, normalizeLightingSettings } from './lighting.js';
 
 // Default ("home") view the camera resets to.
 export const HOME_CAMERA_POSITION = new THREE.Vector3(9, 8, 13);
@@ -105,14 +106,17 @@ export function applyEnvironment(renderer, scene) {
 let studioScale = 0;
 
 // Size the sun and its shadow camera from the work area so a 20 cm bed is fully
-// lit without wasting shadow resolution on a small grid.
-export function applyStudioScale(lights, width, length) {
+// lit without wasting shadow resolution on a small grid. The key-light angle is
+// applied every time so direction changes work even when the grid size is unchanged.
+export function applyStudioScale(lights, width, length, directionDeg = 40) {
   const max = Math.max(width || 40, length || 40);
+  const sun = lights.sun;
+  const angle = THREE.MathUtils.degToRad(directionDeg);
+  const radius = Math.hypot(max * 0.3, max * 0.25);
+  sun.position.set(Math.cos(angle) * radius, max * 0.55, Math.sin(angle) * radius);
   if (Math.abs(studioScale - max) < 0.01) return;
   studioScale = max;
-  const sun = lights.sun;
   const reach = Math.max(20, max * 0.7);
-  sun.position.set(max * 0.3, max * 0.55, max * 0.25);
   sun.shadow.camera.left = -reach;
   sun.shadow.camera.right = reach;
   sun.shadow.camera.top = reach;
@@ -180,18 +184,33 @@ export function handleResize(renderer, getCamera, container) {
   return onResize;
 }
 
+// Apply the chosen lighting preset, brightness multiplier, key-light direction
+// and background-aware shadow contrast.
+export function applyLighting(lights, scene, ground, settings = {}) {
+  const lighting = normalizeLightingSettings(settings);
+  const preset = LIGHTING_PRESETS[lighting.lightingPreset] || LIGHTING_PRESETS.studio;
+  const brightness = lighting.lightingBrightness;
+  lights.hemi.intensity = preset.hemi * brightness;
+  lights.sun.intensity = preset.sun * brightness;
+  scene.environmentIntensity = preset.environment * brightness;
+  applyShadowTint(ground, settings.background, preset.shadow);
+  applyStudioScale(lights, settings.gridWidth, settings.gridLength, lighting.lightDirection);
+}
+
 // On a black workplane a black shadow is invisible, so dark backgrounds get a
 // slightly lifted cool tint that still reads as a shadow, while light
-// backgrounds keep the classic darkened shadow.
-export function applyShadowTint(ground, background) {
+// backgrounds keep the classic darkened shadow. `strength` scales the opacity
+// from the active lighting preset.
+export function applyShadowTint(ground, background, strength = 1) {
   if (!ground || !ground.material) return;
   const bg = new THREE.Color(background || "#000000");
   const luma = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+  const scale = Math.max(0, Number(strength) || 0);
   if (luma < 0.2) {
     ground.material.color.set(0x2f3b4a);
-    ground.material.opacity = 0.6;
+    ground.material.opacity = Math.min(0.9, 0.6 * scale);
   } else {
     ground.material.color.set(0x000000);
-    ground.material.opacity = 0.25;
+    ground.material.opacity = Math.min(0.75, 0.25 * scale);
   }
 }

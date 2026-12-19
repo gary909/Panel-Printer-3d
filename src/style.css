@@ -1082,7 +1082,8 @@ section:first-child {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 30;
+  /* Above the project launcher (#home 5000), below licences (6000) and splash. */
+  z-index: 5900;
   /* Fades with the shared `.fade` overlay rules. While closed it also drops
      `pointer-events`, so a stray click never lands on the invisible backdrop. */
   pointer-events: none;
@@ -1098,6 +1099,8 @@ section:first-child {
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   width: 340px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   box-shadow: var(--shadow-panel);
   /* A small rise-and-settle to go with the backdrop fade. */
   transform: translateY(-8px) scale(0.985);
@@ -1593,6 +1596,19 @@ section:first-child {
   font-size: 16px;
 }
 
+.s-section-title {
+  margin: 14px 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--heading);
+}
+
+.s-section-title:first-of-type {
+  margin-top: 0;
+}
+
 .s-row {
   display: flex;
   align-items: center;
@@ -1605,8 +1621,42 @@ section:first-child {
   font-size: 14px;
 }
 
+.s-row select {
+  height: 30px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
 .s-row input[type='number'] {
   width: 100px;
+}
+
+.s-range-group {
+  gap: 8px;
+}
+
+.s-range-group input[type='range'] {
+  width: 108px;
+  min-width: 0;
+}
+
+.s-range-group output {
+  width: 36px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#s-lighting-reset {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
 }
 
 .field-group {

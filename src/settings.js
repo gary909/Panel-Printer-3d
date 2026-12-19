@@ -1,3 +1,5 @@
+import { LIGHTING_DEFAULTS } from './lighting.js';
+
 const STORAGE_KEY = 'panel-printer-3d:settings';
 
 export const DEFAULT_SETTINGS = {
@@ -9,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   gridLength: 200,
   autoSubtractHoles: true,
   toolParams: {},
+  ...LIGHTING_DEFAULTS,
   version: 4,
 };
 

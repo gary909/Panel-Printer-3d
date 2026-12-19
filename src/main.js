@@ -10,11 +10,18 @@ import {
   createTransformControls,
   handleResize,
   applyEnvironment,
-  applyStudioScale,
-  applyShadowTint,
+  applyLighting,
   HOME_CAMERA_POSITION,
   HOME_TARGET,
 } from './scene.js';
+import {
+  LIGHTING_PRESETS,
+  LIGHTING_BRIGHTNESS_STEP,
+  LIGHT_DIRECTION_STEP,
+  normalizeLightingSettings,
+  stepLightingBrightness,
+  rotateLightDirection,
+} from './lighting.js';
 import { SHAPE_FACTORIES, SHAPE_DEFS, rebuildShapeGeometry, bakeScaleIntoParams } from './shapes.js';
 import { booleanOperation, combineGroupToMesh, evaluateGeometries } from './booleans.js';
 import { createResizeFrame, updateResizeFrame, pickResizeHandle, setHoveredResizeHandle, setResizeFrameInk, showResizeMeasures, hideResizeMeasures, showRotationChip, hideRotationChip } from './resizeFrame.js';
@@ -514,12 +521,40 @@ const viewCube = createViewCube({
 
 // Settings (loaded from localStorage and applied to the scene).
 const settings = loadSettings();
+let settingsPanel = null;
 applySettings(settings);
 const licencesDialog = createLicencesDialog();
-createSettingsPanel({ settings, onUpdate: updateSetting, onOpenLicences: () => licencesDialog.open() });
+settingsPanel = createSettingsPanel({ settings, onUpdate: updateSetting, onOpenLicences: () => licencesDialog.open() });
 window.panelPrinter?.menu?.onAction?.((action) => {
-  if (action === 'licences') licencesDialog.open();
+  if (action === 'licences') {
+    licencesDialog.open();
+    return;
+  }
+  if (action === 'open-lighting-settings') {
+    settingsPanel.open({ section: 'lighting' });
+    return;
+  }
+  if (action.startsWith('lighting-preset:')) {
+    const preset = action.slice('lighting-preset:'.length);
+    if (LIGHTING_PRESETS[preset]) updateSetting({ lightingPreset: preset });
+    return;
+  }
+  const lighting = normalizeLightingSettings(settings);
+  if (action === 'lighting-brightness:down') {
+    updateSetting({ lightingBrightness: stepLightingBrightness(lighting.lightingBrightness, -LIGHTING_BRIGHTNESS_STEP) });
+  } else if (action === 'lighting-brightness:up') {
+    updateSetting({ lightingBrightness: stepLightingBrightness(lighting.lightingBrightness, LIGHTING_BRIGHTNESS_STEP) });
+  } else if (action === 'lighting-brightness:reset') {
+    updateSetting({ lightingBrightness: normalizeLightingSettings({}).lightingBrightness });
+  } else if (action === 'lighting-direction:left') {
+    updateSetting({ lightDirection: rotateLightDirection(lighting.lightDirection, -LIGHT_DIRECTION_STEP) });
+  } else if (action === 'lighting-direction:right') {
+    updateSetting({ lightDirection: rotateLightDirection(lighting.lightDirection, LIGHT_DIRECTION_STEP) });
+  } else if (action === 'lighting-direction:reset') {
+    updateSetting({ lightDirection: normalizeLightingSettings({}).lightDirection });
+  }
 });
+syncLightingMenuState();
 
 // Help bar toggle (info icon to the right of the settings icon).
 const helpBtn = document.getElementById('help-btn');
@@ -3679,8 +3714,7 @@ function applySettings(s) {
   setRotationHandlesInk(rotationHandles, ink);
   setLineHandlesInk(lineHandles, ink);
   freshOutlines.setInk(ink.base);
-  applyStudioScale(lights, s.gridWidth, s.gridLength);
-  applyShadowTint(ground, s.background);
+  applyLighting(lights, scene, ground, s);
 
   // Everything camera- and light-related scales with the work area so a 20 cm
   // print bed can be framed and lit the same way the original 40 mm grid was.
@@ -3737,6 +3771,10 @@ function applyUnitGridSize() {
   gridBeforeImperial = null;
 }
 
+function syncLightingMenuState() {
+  window.panelPrinter?.lighting?.sync?.(normalizeLightingSettings(settings));
+}
+
 function updateSetting(changes) {
   const previousFamily = gridFamily(settings);
   Object.assign(settings, changes);
@@ -3746,6 +3784,8 @@ function updateSetting(changes) {
   updateMeasure();
   updateRuler();
   renderSnapOptions();
+  settingsPanel?.sync();
+  syncLightingMenuState();
   ui.refresh();
 }
 

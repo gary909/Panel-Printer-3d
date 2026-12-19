@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createProjectStore } from './projectStore.js';
-import { installApplicationMenu } from './menu.js';
+import { installApplicationMenu, updateLightingMenuState } from './menu.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -47,6 +47,14 @@ function registerProjectIpc() {
 }
 
 registerProjectIpc();
+
+function registerLightingIpc() {
+  ipcMain.on('settings:lighting-state', (_event, state) => {
+    updateLightingMenuState(state);
+  });
+}
+
+registerLightingIpc();
 
 function createWindow() {
   const win = new BrowserWindow({

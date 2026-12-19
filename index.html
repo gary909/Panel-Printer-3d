@@ -259,6 +259,25 @@
     <div id="settings-modal" class="fade">
       <div id="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
         <h2 id="settings-title">Settings</h2>
+        <div class="s-section-title">Lighting</div>
+        <div class="s-row" id="s-lighting-row"><label for="s-lighting-preset">Preset</label>
+          <select id="s-lighting-preset"></select>
+        </div>
+        <div class="s-row s-range-row"><label for="s-light-brightness">Brightness</label>
+          <span class="field-group s-range-group">
+            <input id="s-light-brightness" type="range" min="70" max="130" step="5" value="100" />
+            <output id="s-light-brightness-value" for="s-light-brightness">100%</output>
+          </span>
+        </div>
+        <div class="s-row s-range-row"><label for="s-light-angle">Light direction</label>
+          <span class="field-group s-range-group">
+            <input id="s-light-angle" type="range" min="0" max="360" step="5" value="40" />
+            <output id="s-light-angle-value" for="s-light-angle">40°</output>
+          </span>
+        </div>
+        <div class="s-row"><label for="s-shadows">Show shadows</label><input id="s-shadows" type="checkbox" /></div>
+        <button id="s-lighting-reset" type="button">Reset lighting</button>
+        <div class="s-section-title">Work area</div>
         <div class="s-row"><label>Background colour</label>
           <span class="field-group">
             <button type="button" id="s-bg-black" class="bg-preset bg-black" data-bg="#000000" data-tip="Black work plane" aria-label="Black background" aria-pressed="false"></button>
@@ -267,8 +286,7 @@
             <button id="s-bg-reset" class="reset-btn" title="Reset to default">↺</button>
           </span>
         </div>
-        <div class="s-row"><label>Show shadows</label><input id="s-shadows" type="checkbox" /></div>
-        <div class="s-row"><label>Show grid</label><input id="s-grid" type="checkbox" /></div>
+        <div class="s-row"><label for="s-grid">Show grid</label><input id="s-grid" type="checkbox" /></div>
         <div class="s-row"><label>Units</label>
           <select id="s-units">
             <optgroup label="Metric">
