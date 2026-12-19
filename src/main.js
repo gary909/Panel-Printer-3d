@@ -628,6 +628,9 @@ const ui = createUI({
   onUngroup: ungroupSelected,
   onParamChange,
   onParamCommit,
+  onPlacementParamChange,
+  onPlacementParamCommit,
+  getPlacementDraft: () => placementInspectorDraft(),
   onAlign: alignSelection,
   onCopy: copySelected,
   onPaste: pasteClipboard,
@@ -818,6 +821,102 @@ function setPlacingButton(itemId) {
   });
 }
 
+// Placeable markings with pre-add inspector controls. Line length comes from
+// the clicked endpoints, so only its stroke width and thickness are shown.
+const PLACEMENT_INSPECTOR_TYPES = new Set(['markingLine', 'markingSection']);
+const PLACEMENT_HIDDEN_PARAMS = { markingLine: ['length'] };
+
+function placementInspectorSpecs(type) {
+  if (!PLACEMENT_INSPECTOR_TYPES.has(type)) return null;
+  const def = SHAPE_DEFS[type];
+  if (!def) return null;
+  const hidden = PLACEMENT_HIDDEN_PARAMS[type] || [];
+  return def.params.filter((spec) => !hidden.includes(spec.key));
+}
+
+function coercePlacementParam(spec, value) {
+  if (spec.type === 'select') {
+    const found = (spec.options || []).find((option) => String(option.value) === String(value));
+    return found ? found.value : null;
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  let next = number;
+  if (Number.isFinite(spec.min)) next = Math.max(spec.min, next);
+  if (Number.isFinite(spec.max)) next = Math.min(spec.max, next);
+  return Math.round(next * 1e6) / 1e6;
+}
+
+function sanitizePlacementParams(type, candidate, base = {}) {
+  const next = { ...(base || {}) };
+  const specs = placementInspectorSpecs(type);
+  if (!specs || !candidate || typeof candidate !== 'object') return next;
+  specs.forEach((spec) => {
+    const value = coercePlacementParam(spec, candidate[spec.key]);
+    if (value !== null) next[spec.key] = value;
+  });
+  return next;
+}
+
+function placementInspectorDraft() {
+  if (!placement) return null;
+  const specs = placementInspectorSpecs(placement.type);
+  if (!specs) return null;
+  const def = SHAPE_DEFS[placement.type];
+  return {
+    shapeType: placement.type,
+    label: (def && def.label) || placement.type,
+    params: placement.params,
+    hiddenKeys: PLACEMENT_HIDDEN_PARAMS[placement.type] || [],
+  };
+}
+
+function toolParamsForItem(item) {
+  const base = { ...(item.params || {}) };
+  const specs = placementInspectorSpecs(item.shapeType);
+  if (!specs) return base;
+  const stored = settings.toolParams && typeof settings.toolParams === 'object' ? settings.toolParams[item.id] : null;
+  return sanitizePlacementParams(item.shapeType, stored, base);
+}
+
+function rememberPlacementParams() {
+  if (!placement) return;
+  const specs = placementInspectorSpecs(placement.type);
+  if (!specs) return;
+  const stored = {};
+  specs.forEach((spec) => {
+    if (placement.params[spec.key] !== undefined) stored[spec.key] = placement.params[spec.key];
+  });
+  const all = settings.toolParams && typeof settings.toolParams === 'object' ? settings.toolParams : {};
+  settings.toolParams = { ...all, [placement.itemId]: stored };
+  saveSettings(settings);
+}
+
+function refreshPlacementGhostGeometry() {
+  if (!placement) return;
+  rebuildShapeGeometry(placement.ghost, placement.params);
+  if (placement.lineDraw) {
+    placement.lineDraw.baseLength = Math.max(0.5, Number(placement.params.length) || placement.lineDraw.baseLength || 40);
+  }
+  if (placement.inside && placement.pointer) repositionPlacementGhost();
+}
+
+function onPlacementParamChange(params) {
+  if (!placement) return;
+  const specs = placementInspectorSpecs(placement.type);
+  if (!specs) return;
+  const next = sanitizePlacementParams(placement.type, params, placement.params);
+  const changed = specs.some((spec) => next[spec.key] !== placement.params[spec.key]);
+  if (!changed) return;
+  placement.params = next;
+  refreshPlacementGhostGeometry();
+  rememberPlacementParams();
+}
+
+function onPlacementParamCommit() {
+  rememberPlacementParams();
+}
+
 // Temporarily swap the ghost's materials for the see-through "fresh shape" look
 // the editor already uses, keeping the originals so the mesh can be restored
 // (text reuses its ghost as the committed shape).
@@ -904,6 +1003,7 @@ function beginPlacement(mesh, type, params, reuseGhost, options = {}) {
   };
   renderer.domElement.style.cursor = 'crosshair';
   setPlacingButton(placement.itemId);
+  ui.refresh();
 }
 
 function beginShapePlacement(type, params, options = {}) {
@@ -1037,8 +1137,8 @@ function updateLineDrawStart(point, baseY) {
   });
 }
 
-function beginLineDraw(item) {
-  const params = { ...item.params };
+function beginLineDraw(item, inputParams = null) {
+  const params = { ...(inputParams || toolParamsForItem(item)) };
   beginPlacement(SHAPE_FACTORIES.markingLine(params), 'markingLine', params, false, {
     liftToPanel: true,
     itemId: item.id,
@@ -1074,11 +1174,12 @@ function onToolbarAdd(itemId) {
     return;
   }
   if (item.kind === 'marking') {
+    const params = toolParamsForItem(item);
     if (item.drawLine === true) {
-      beginLineDraw(item);
+      beginLineDraw(item, params);
       return;
     }
-    beginShapePlacement(item.shapeType, { ...item.params }, { liftToPanel: true, itemId: item.id });
+    beginShapePlacement(item.shapeType, params, { liftToPanel: true, itemId: item.id });
     return;
   }
   beginShapePlacement(item.shapeType || item.id, item.params ? { ...item.params } : undefined, { itemId: item.id });
@@ -1268,6 +1369,7 @@ function confirmPlacement(event) {
   const { type, params, ghost, originals, reuseGhost, hole, autoSubtract, baseY } = placement;
   const position = ghost.position.clone();
   placement = null;
+  ui.refresh();
   scene.remove(ghost);
   restorePlacementGhost(ghost, originals);
   renderer.domElement.style.cursor = '';
@@ -1307,6 +1409,7 @@ function cancelPlacement() {
   // for endpoint editing. Other placement cancellations clear selection next.
   const last = lineDraw && lineDraw.meshes.length ? lineDraw.meshes[lineDraw.meshes.length - 1] : null;
   if (last && state.shapes.includes(last)) interaction.setSelected([last]);
+  ui.refresh();
 }
 
 renderer.domElement.addEventListener('pointerleave', () => {

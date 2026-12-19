@@ -32,6 +32,9 @@ export function createUI({
   onUngroup,
   onParamChange,
   onParamCommit,
+  onPlacementParamChange,
+  onPlacementParamCommit,
+  getPlacementDraft,
   onAlign,
   onCopy,
   onPaste,
@@ -348,6 +351,21 @@ export function createUI({
     });
   }
 
+  // A shape previewed for placement has no scene object yet; show its editable
+  // parameter rows (minus keys such as Line's endpoint-driven length) directly.
+  function renderDraftDimensions(draft) {
+    dimContainer.innerHTML = '';
+    const def = draft && draft.shapeType ? SHAPE_DEFS[draft.shapeType] : null;
+    const hidden = new Set(draft.hiddenKeys || []);
+    const specs = def ? def.params.filter((spec) => !hidden.has(spec.key)) : null;
+    dimContainer.hidden = !specs;
+    if (!specs) return;
+    buildParamRows(specs, { ...(draft.params || {}) }, {
+      onChange: (next) => onPlacementParamChange?.(next),
+      onCommit: () => onPlacementParamCommit?.(),
+    });
+  }
+
   // A boolean result: one group of rows per operand, under the operation's name.
   function renderBooleanDimensions(recipe) {
     const title = document.createElement('div');
@@ -371,8 +389,8 @@ export function createUI({
 
   // One set of parameter rows. `onChange` receives the whole params object for the
   // shape (or operand) being edited; a slider drag collapses into one undo step
-  // through onParamCommit.
-  function buildParamRows(specs, current, { onChange, aspectLocked = false, aspectRatio = 1 } = {}) {
+  // through onParamCommit (or the placement commit handler for a draft shape).
+  function buildParamRows(specs, current, { onChange, onCommit = onParamCommit, aspectLocked = false, aspectRatio = 1 } = {}) {
     const unit = getUnit(settings);
     const rows = {};
 
@@ -406,7 +424,7 @@ export function createUI({
         select.addEventListener('change', () => {
           current[spec.key] = select.value;
           onChange({ ...current });
-          onParamCommit();
+          onCommit();
         });
         selectRow.appendChild(selectLabel);
         selectRow.appendChild(select);
@@ -471,7 +489,7 @@ export function createUI({
       slider.addEventListener('input', () => {
         setValue(fromDisplay(parseFloat(slider.value)), { syncField: true });
       });
-      slider.addEventListener('change', onParamCommit);
+      slider.addEventListener('change', onCommit);
 
       field.addEventListener('input', () => {
         const mm = readField();
@@ -481,7 +499,7 @@ export function createUI({
         const mm = readField();
         const next = mm == null ? current[spec.key] : Math.min(spec.max, Math.max(spec.min, mm));
         field.value = format(!isLength ? Math.round(next) : next);
-        onParamCommit();
+        onCommit();
       });
 
       rows[spec.key] = { spec, slider, field, format, toDisplay };
@@ -508,23 +526,28 @@ export function createUI({
   }
 
   function refresh() {
+    const draft = getPlacementDraft ? getPlacementDraft() : null;
+    const hasDraft = Boolean(draft);
     const sel = state.selected;
     const primary = sel[0];
     const hasSelection = sel.length > 0;
 
-    inspectorEmpty.hidden = hasSelection;
-    inspectorBody.hidden = !hasSelection;
-    const locked = hasSelection && sel.every((o) => o.userData.locked === true);
+    inspectorEmpty.hidden = hasSelection || hasDraft;
+    inspectorBody.hidden = !(hasSelection || hasDraft);
+    inspectorBody.classList.toggle('placement', hasDraft);
+    const locked = !hasDraft && hasSelection && sel.every((o) => o.userData.locked === true);
     if (lockToggle) {
-      lockToggle.hidden = hasSelection === false;
+      lockToggle.hidden = hasDraft || hasSelection === false;
       lockToggle.classList.toggle('locked', locked);
       lockToggle.setAttribute('aria-pressed', String(locked));
       lockToggle.dataset.tip = locked ? 'Unlock this object' : 'Lock this object so it cannot be moved or edited';
     }
     inspectorBody.classList.toggle('locked', locked);
-    inspectorName.textContent = hasSelection ? " - " + describeSelection(sel) : "";
+    inspectorName.textContent = hasDraft
+      ? " - " + (draft.label || "New shape")
+      : hasSelection ? " - " + describeSelection(sel) : "";
 
-    const canCombine = sel.length === 2 && sel.every((o) => o.userData.referenceImage !== true);
+    const canCombine = !hasDraft && sel.length === 2 && sel.every((o) => o.userData.referenceImage !== true);
     unionBtn.disabled = !canCombine;
     subtractBtn.disabled = !canCombine;
     intersectBtn.disabled = !canCombine;
@@ -536,6 +559,14 @@ export function createUI({
     // Align needs two or more shapes, so it only shows up once there are.
     if (alignSection) alignSection.hidden = sel.length < 2;
     alignBtns.forEach((b) => { b.disabled = sel.length < 2; });
+    if (hasDraft) {
+      renderDraftDimensions(draft);
+      if (referenceControls) referenceControls.hidden = true;
+      if (referenceImageBlock) referenceImageBlock.hidden = true;
+      shapeOnlyRows.forEach((row) => { row.hidden = true; });
+      if (mainPanelRow) mainPanelRow.hidden = true;
+      return;
+    }
     renderDimensions(primary);
     const reference = Boolean(primary && primary.userData.referenceImage === true);
     if (referenceControls) referenceControls.hidden = reference === false;

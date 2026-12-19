@@ -1684,6 +1684,12 @@ section:first-child {
   background: rgba(240, 180, 41, 0.2);
 }
 
+/* While placing a configurable shape, the inspector shows only its parameter
+   rows (the selection-only tool, color, hole and lock controls stay hidden). */
+#inspector-body.placement > :not(#dimensions) {
+  display: none;
+}
+
 /* A locked object cannot be edited from the inspector. */
 #inspector-body.locked input,
 #inspector-body.locked button,

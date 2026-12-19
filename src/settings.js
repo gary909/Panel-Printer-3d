@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = {
   gridWidth: 200,
   gridLength: 200,
   autoSubtractHoles: true,
+  toolParams: {},
   version: 4,
 };
 
