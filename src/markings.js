@@ -16,6 +16,11 @@ function numbersEnabled(value) {
   return value === true || value === 'on' || value === '1' || value === 1;
 }
 
+function normalizedNumberAngle(value) {
+  const angle = Number(value);
+  return Number.isFinite(angle) ? Math.max(-180, Math.min(180, Math.round(angle))) : 0;
+}
+
 const DIGIT_SEGMENTS = {
   0: ['a', 'b', 'c', 'd', 'e', 'f'],
   1: ['b', 'c'],
@@ -78,20 +83,25 @@ function pushDigit(out, digit, cx, cz, height, thick, stroke) {
   if (segments.includes('c')) bar(s, lowerLen, rightX, lowerZ);
 }
 
-function numberGeometries(value, cx, cz, height, thick, stroke) {
+function numberGeometries(value, cx, cz, height, thick, stroke, angleDeg = 0) {
   const text = String(value);
   const dw = digitWidth(height, stroke);
   const gap = Math.max(0.25, dw * 0.28);
   const totalW = text.length * dw + Math.max(0, text.length - 1) * gap;
   const out = [];
-  let x = cx - totalW / 2 + dw / 2;
+  let x = -totalW / 2 + dw / 2;
   for (const ch of text) {
     const digit = Number(ch);
     if (Number.isInteger(digit) && digit >= 0 && digit <= 9) {
-      pushDigit(out, digit, x, cz, height, thick, stroke);
+      pushDigit(out, digit, x, 0, height, thick, stroke);
     }
     x += dw + gap;
   }
+  // Rotate the whole number block around its own centre so the digits stay
+  // together, then place it at the label position.
+  const angle = THREE.MathUtils.degToRad(angleDeg);
+  if (angle !== 0) out.forEach((geometry) => geometry.rotateY(angle));
+  out.forEach((geometry) => geometry.translate(cx, 0, cz));
   return out;
 }
 
@@ -168,7 +178,7 @@ export function createSectionBox({ w = 40, d = 30, r = 5, line = 1.2, t = DEFAUL
   return finalizeMarking(geometry, 'markingSection', { w: width, d: depth, r: radius, line: border, t: thick });
 }
 
-export function createPotMarking({ r = 18, ticks = 11, sweep = 270, tickLength = 4, line = 0.8, t = DEFAULT_EXTRUDE, numbers = 'off' } = {}) {
+export function createPotMarking({ r = 18, ticks = 11, sweep = 270, tickLength = 4, line = 0.8, t = DEFAULT_EXTRUDE, numbers = 'off', numberAngle = 0 } = {}) {
   const radius = Math.max(1, r);
   const count = Math.max(2, Math.round(ticks));
   const spanDeg = Math.min(360, Math.max(5, sweep));
@@ -177,6 +187,7 @@ export function createPotMarking({ r = 18, ticks = 11, sweep = 270, tickLength =
   const width = Math.max(0.2, line);
   const thick = Math.max(0.05, t);
   const numbered = numbersEnabled(numbers);
+  const numberAngleValue = normalizedNumberAngle(numberAngle);
   // Start at 135° so the usual bottom (+Z) gap is left for a dial's off stop.
   const start = Math.PI * 0.75;
   const geometries = [];
@@ -204,7 +215,8 @@ export function createPotMarking({ r = 18, ticks = 11, sweep = 270, tickLength =
           Math.sin(angle) * labelRadius,
           digitHeight,
           thick,
-          digitStroke
+          digitStroke,
+          numberAngleValue
         )
       );
     }
@@ -219,16 +231,18 @@ export function createPotMarking({ r = 18, ticks = 11, sweep = 270, tickLength =
     line: width,
     t: thick,
     numbers: numbered ? 'on' : 'off',
+    numberAngle: numberAngleValue,
   });
 }
 
-export function createSliderMarking({ length = 40, ticks = 11, tickLength = 4, line = 0.8, t = DEFAULT_EXTRUDE, numbers = 'off' } = {}) {
+export function createSliderMarking({ length = 40, ticks = 11, tickLength = 4, line = 0.8, t = DEFAULT_EXTRUDE, numbers = 'off', numberAngle = 0 } = {}) {
   const len = Math.max(2, length);
   const count = Math.max(2, Math.round(ticks));
   const tickLen = Math.max(0.5, tickLength);
   const width = Math.max(0.2, line);
   const thick = Math.max(0.05, t);
   const numbered = numbersEnabled(numbers);
+  const numberAngleValue = normalizedNumberAngle(numberAngle);
   const geometries = [];
   const baseline = new THREE.BoxGeometry(len + width, thick, width);
   baseline.translate(0, thick / 2, 0);
@@ -249,7 +263,7 @@ export function createSliderMarking({ length = 40, ticks = 11, tickLength = 4, l
     const values = labelValues(count, len / (count - 1), digitHeight, digitStroke);
     for (const i of values) {
       const x = -len / 2 + (len * i) / (count - 1);
-      geometries.push(...numberGeometries(i, x, labelZ, digitHeight, thick, digitStroke));
+      geometries.push(...numberGeometries(i, x, labelZ, digitHeight, thick, digitStroke, numberAngleValue));
     }
   }
   const geometry = mergeGeometries(geometries, false);
@@ -261,5 +275,6 @@ export function createSliderMarking({ length = 40, ticks = 11, tickLength = 4, l
     line: width,
     t: thick,
     numbers: numbered ? 'on' : 'off',
+    numberAngle: numberAngleValue,
   });
 }
