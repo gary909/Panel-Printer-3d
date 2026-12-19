@@ -771,7 +771,10 @@ function commitShape(mesh, options = {}) {
   scene.add(mesh);
   state.shapes.push(mesh);
   applyOnTopGhosts();
-  interaction.setSelected([mesh]);
+  // Continuous line drawing keeps the placement session alive and selection
+  // empty until Esc, so committed segments don't flash handles/gizmo mid-chain.
+  if (options.select !== false) interaction.setSelected([mesh]);
+  else ui.refresh();
   markFreshShapes([mesh]);
   history.push(commandAdd(mesh));
   updateHistoryUI();
@@ -927,8 +930,9 @@ function panelTopLift() {
 }
 
 // ---- line marking drawing & endpoints ---------------------------------------
-// Lines are local-X bars centred on their mesh origin. Two clicked points set
-// the endpoints; Shift constrains the free endpoint to 15-degree steps.
+// Lines are local-X bars centred on their mesh origin. Clicking points chains
+// segments from the latest endpoint until Esc; Shift constrains the preview to
+// 15-degree steps.
 
 const MIN_LINE_LENGTH = 0.5;
 const LINE_SNAP_DEG = 15;
@@ -1044,6 +1048,7 @@ function beginLineDraw(item) {
     end: null,
     point: null,
     baseLength: Math.max(0.5, Number(params.length) || 40),
+    meshes: [],
   };
   hideLineStart(lineHandles);
   updateLineHint();
@@ -1234,21 +1239,22 @@ function confirmLinePlacement() {
   const dz = end.z - ld.start.z;
   const length = Math.hypot(dx, dz);
   if (length < MIN_LINE_LENGTH) return;
-  const { params, ghost, originals, baseY } = placement;
+  const { params, baseY } = placement;
   const start = { ...ld.start };
-  placement = null;
-  updateLineHint();
-  renderer.domElement.style.cursor = '';
-  setPlacingButton(null);
-  hideCoordinateGuide();
-  hideLineStart(lineHandles);
-  scene.remove(ghost);
-  restorePlacementGhost(ghost, originals);
-  disposeMeshResources(ghost);
   const mesh = SHAPE_FACTORIES.markingLine({ ...params, length });
   mesh.position.set((start.x + end.x) / 2, mesh.position.y + baseY, (start.z + end.z) / 2);
   mesh.rotation.y = lineYawFromDelta(dx, dz);
-  commitShape(mesh);
+  commitShape(mesh, { select: false });
+  // Chain the next segment from this endpoint and keep the ghost/tool active.
+  ld.meshes.push(mesh);
+  const nextStart = { x: end.x, z: end.z };
+  ld.start = nextStart;
+  ld.end = null;
+  ld.point = null;
+  placement.ghost.visible = false;
+  updateLineDrawStart(nextStart, baseY);
+  showCoordinateGuide(nextStart.x, nextStart.z, 'placement');
+  updateLineHint();
 }
 
 function confirmPlacement(event) {
@@ -1287,7 +1293,7 @@ function confirmPlacement(event) {
 
 function cancelPlacement() {
   if (!placement) return;
-  const { ghost, originals } = placement;
+  const { ghost, originals, lineDraw } = placement;
   placement = null;
   updateLineHint();
   scene.remove(ghost);
@@ -1297,6 +1303,10 @@ function cancelPlacement() {
   setPlacingButton(null);
   hideLineStart(lineHandles);
   hideCoordinateGuide();
+  // Finishing a line chain leaves the last completed segment selected, ready
+  // for endpoint editing. Other placement cancellations clear selection next.
+  const last = lineDraw && lineDraw.meshes.length ? lineDraw.meshes[lineDraw.meshes.length - 1] : null;
+  if (last && state.shapes.includes(last)) interaction.setSelected([last]);
 }
 
 renderer.domElement.addEventListener('pointerleave', () => {
@@ -1492,8 +1502,8 @@ const lineHint = document.getElementById("line-hint");
 let rotateDragActive = false;
 
 const LINE_HINT_TEXT = {
-  start: 'Click start and end points · <strong>Shift</strong> snaps 15° · <strong>Esc</strong> cancels',
-  finish: 'Click the end point · <strong>Shift</strong> snaps 15° · <strong>Esc</strong> cancels',
+  start: 'Click a start point · <strong>Shift</strong> snaps 15° · <strong>Esc</strong> cancels',
+  finish: 'Click to add line segments · <strong>Shift</strong> snaps 15° · <strong>Esc</strong> finishes',
   drag: 'Hold <strong>Shift</strong> to snap the endpoint to 15°',
 };
 
