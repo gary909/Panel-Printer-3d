@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { zipSync, strToU8 } from 'fflate';
+import { build3MF, meshColourHex } from './threeMF.js';
 
 const fmt = (n) => n.toLocaleString();
 
@@ -236,6 +238,32 @@ export function createExporter({ getState, getMeshes }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // Build a separate group per effective display colour. Each leaf mesh becomes
+  // a world-transformed clone so STLExporter keeps placement while each colour
+  // can be handled as one print/assembly part.
+  function partitionByColour(group) {
+    group.updateMatrixWorld(true);
+    const buckets = new Map();
+    group.traverse((mesh) => {
+      if (!mesh.isMesh || mesh.userData?.referenceImage) return;
+      if (!mesh.geometry?.attributes?.position) return;
+      const colour = meshColourHex(mesh);
+      let bucket = buckets.get(colour);
+      if (!bucket) {
+        bucket = { colour, key: colour.toString(16).padStart(6, '0'), group: new THREE.Group(), meshes: 0 };
+        buckets.set(colour, bucket);
+      }
+      const leaf = new THREE.Mesh(mesh.geometry, mesh.material);
+      mesh.matrixWorld.decompose(leaf.position, leaf.quaternion, leaf.scale);
+      leaf.userData = { ...mesh.userData };
+      bucket.group.add(leaf);
+      bucket.meshes += 1;
+    });
+    const result = [...buckets.values()].sort((a, b) => a.colour - b.colour);
+    result.forEach((bucket) => bucket.group.updateMatrixWorld(true));
+    return result;
+  }
+
   async function downloadExport(format) {
     if (busy || !exportObjects().length) return;
 
@@ -270,6 +298,36 @@ export function createExporter({ getState, getMeshes }) {
           new GLTFExporter().parse(group, resolve, reject, { binary: true });
         });
         download(`${base}.glb`, result, 'model/gltf-binary');
+      } else if (format === '3mf') {
+        const result = build3MF(group, { title: base });
+        download(`${base}.3mf`, result, 'model/3mf');
+      } else if (format === 'stl-colours') {
+        const buckets = partitionByColour(group);
+        const files = {};
+        const manifest = [
+          'Panel Printer 3D — STL export split by colour',
+          `Scope: ${scopeSelect.value === 'selection' ? 'Selected shape' : 'Everything in the scene'}`,
+          `Colour groups: ${buckets.length}`,
+          '',
+          'Files:',
+        ];
+        buckets.forEach((bucket) => {
+          const filename = `${base}-${bucket.key}.stl`;
+          files[filename] = strToU8(new STLExporter().parse(bucket.group));
+          manifest.push(`- ${filename}`);
+          manifest.push(`  Colour: #${bucket.key.toUpperCase()}`);
+          manifest.push(`  Meshes: ${bucket.meshes}`);
+        });
+        manifest.push(
+          '',
+          'Printing notes:',
+          '- Each STL contains only the geometry for one display colour.',
+          '- Print each colour separately and assemble, or import the STLs as separate objects in a multi-material slicer.',
+          '- Display colours are organisational; confirm filament/extruder assignments in your slicer.'
+        );
+        files['colour-manifest.txt'] = strToU8(manifest.join('\n') + '\n');
+        const result = zipSync(files, { level: 6 });
+        download(`${base}-colours.zip`, result, 'application/zip');
       }
     } catch (error) {
       console.error('Export failed:', error);

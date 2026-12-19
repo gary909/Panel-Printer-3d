@@ -58,7 +58,7 @@ See `licenses/` for the complete licence texts and notices, including:
 - `Droid-Apache-2.0.txt`
 - `Helvetiker-Optimer-MgOpen-Licence.txt`, `Gentilis-OFL-1.1.txt`
 - `ComponentsAI-Typefaces-MIT.txt`
-- `three-MIT.txt`, `three-bvh-csg-MIT.txt`, `three-mesh-bvh-MIT.txt`
+- `three-MIT.txt`, `three-bvh-csg-MIT.txt`, `three-mesh-bvh-MIT.txt`, `fflate-MIT.txt`
 - `Electron-MIT.txt`, `Chromium-Third-Party-Licences.html`
 
 To add another open-source face, add its `.typeface.json` and optional preview

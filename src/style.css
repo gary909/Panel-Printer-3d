@@ -1583,6 +1583,11 @@ section:first-child {
   font-weight: 600;
 }
 
+.export-formats-multi {
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 8px;
+}
+
 .export-colour-note {
   margin: 10px 0 0;
   font-size: 11px;
