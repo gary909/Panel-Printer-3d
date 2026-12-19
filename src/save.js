@@ -57,7 +57,7 @@ function objectToJSON(object) {
   };
 }
 
-export const SCENE_VERSION = 2;
+export const SCENE_VERSION = 3;
 
 export function serializeScene(shapes) {
   return JSON.stringify({ version: SCENE_VERSION, objects: shapes.map(objectToJSON) });
@@ -95,6 +95,21 @@ const SCENE_MIGRATIONS = {
     };
     objects.forEach(visit);
     return { ...data, version: 2, objects };
+  },
+  // v3 gives text an explicit orientation. Older saved text used the upright
+  // geometry, so keep it upright while new text defaults to flat.
+  2: (data) => {
+    const objects = Array.isArray(data.objects) ? data.objects : [];
+    const visit = (entry) => {
+      if (!entry) return;
+      if (entry.kind === 'mesh' && entry.shapeType === 'text') {
+        const params = entry.params && typeof entry.params === 'object' ? entry.params : {};
+        entry.params = { ...params, orientation: params.orientation === 'flat' ? 'flat' : 'upright' };
+      }
+      if (Array.isArray(entry.children)) entry.children.forEach(visit);
+    };
+    objects.forEach(visit);
+    return { ...data, version: 3, objects };
   },
 };
 

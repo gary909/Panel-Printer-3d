@@ -27,6 +27,7 @@ const TEXT_SIZE = 10; // world units — the size text has always been created a
 export const DEFAULT_TEXT_PARAMS = {
   text: "Panel 3D",
   font: "helvetiker_regular",
+  orientation: "flat",
   thickness: 2,
   bevel: 0,
   segments: 8,
@@ -35,6 +36,16 @@ export const DEFAULT_TEXT_PARAMS = {
 // Rows shown in the inspector for a text shape (see renderDimensions in ui.js).
 export const TEXT_PARAM_SPECS = [
   { key: "font", label: "Font", type: "select", options: TEXT_FONT_OPTIONS, def: DEFAULT_TEXT_PARAMS.font },
+  {
+    key: "orientation",
+    label: "Orientation",
+    type: "select",
+    options: [
+      { value: "flat", label: "Flat on panel" },
+      { value: "upright", label: "Upright" },
+    ],
+    def: DEFAULT_TEXT_PARAMS.orientation,
+  },
   { key: "thickness", label: "Thickness", min: 0.5, max: 20, step: 0.5, unit: true, def: DEFAULT_TEXT_PARAMS.thickness },
   { key: "bevel", label: "Bevel", min: 0, max: 2, step: 0.1, unit: true, def: 0 },
   { key: "segments", label: "Segments", min: 1, max: 24, step: 1, unit: false, def: DEFAULT_TEXT_PARAMS.segments },
@@ -79,7 +90,8 @@ function geometryOptions(params) {
   };
 }
 
-// Centre horizontally and sit the bottom on the work plane (y = 0).
+// Centre horizontally and sit the bottom on the work plane (y = 0). Upright
+// text keeps TextGeometry's XY plane; flat text rotates that plane onto XZ.
 function centreGeometry(geometry) {
   geometry.computeBoundingBox();
   const box = geometry.boundingBox;
@@ -89,9 +101,16 @@ function centreGeometry(geometry) {
   return geometry;
 }
 
+function resolveOrientation(params) {
+  // Legacy text params without an orientation were saved standing upright.
+  return params.orientation === "flat" ? "flat" : "upright";
+}
+
 export function buildTextGeometry(font, params) {
   const text = String(params.text ?? DEFAULT_TEXT_PARAMS.text) || " ";
-  return centreGeometry(new TextGeometry(text, { font, ...geometryOptions(params) }));
+  const geometry = new TextGeometry(text, { font, ...geometryOptions(params) });
+  if (resolveOrientation(params) === "flat") geometry.rotateX(-Math.PI / 2);
+  return centreGeometry(geometry);
 }
 
 export async function createTextMesh(text, params = {}) {

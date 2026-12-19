@@ -1151,6 +1151,20 @@ section:first-child {
   box-shadow: var(--focus-ring);
 }
 
+.text-add-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.text-add-option input {
+  margin: 0;
+}
+
 #save-as-dialog .hint,
 #text-add-dialog .hint {
   margin: 10px 0 0;

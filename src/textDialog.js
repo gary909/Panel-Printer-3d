@@ -3,6 +3,7 @@
 export function createTextDialog({ onSubmit }) {
   const modal = document.getElementById('text-add-modal');
   const input = document.getElementById('text-add-input');
+  const flatInput = document.getElementById('text-add-flat');
   const confirmBtn = document.getElementById('text-add-confirm');
   const cancelBtn = document.getElementById('text-add-cancel');
   let submitting = false;
@@ -16,6 +17,10 @@ export function createTextDialog({ onSubmit }) {
     if (!modal) return;
     submitting = false;
     cancelBtn.disabled = false;
+    if (flatInput) {
+      flatInput.disabled = false;
+      flatInput.checked = true;
+    }
     input.value = defaultText || '';
     syncConfirm();
     returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -44,14 +49,17 @@ export function createTextDialog({ onSubmit }) {
     submitting = true;
     confirmBtn.disabled = true;
     cancelBtn.disabled = true;
+    if (flatInput) flatInput.disabled = true;
     hide();
+    const orientation = flatInput && !flatInput.checked ? 'upright' : 'flat';
     try {
-      await onSubmit(text);
+      await onSubmit(text, { orientation });
     } catch (error) {
       console.error(error);
     } finally {
       submitting = false;
       cancelBtn.disabled = false;
+      if (flatInput) flatInput.disabled = false;
       syncConfirm();
     }
   }

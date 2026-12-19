@@ -800,13 +800,15 @@ function openTextDialog() {
 
 let textCreationPending = false;
 
-async function addTextShape(text) {
+async function addTextShape(text, options = {}) {
   const value = String(text || '').trim();
   if (!value || textCreationPending) return;
+  const orientation = options.orientation === 'upright' ? 'upright' : 'flat';
+  const params = { ...DEFAULT_TEXT_PARAMS, orientation };
   textCreationPending = true;
   try {
-    const mesh = await createTextMesh(value, DEFAULT_TEXT_PARAMS);
-    beginPlacement(mesh, 'text', DEFAULT_TEXT_PARAMS, true, { liftToPanel: true, itemId: 'text' });
+    const mesh = await createTextMesh(value, params);
+    beginPlacement(mesh, 'text', params, true, { liftToPanel: true, itemId: 'text' });
   } finally {
     textCreationPending = false;
   }
