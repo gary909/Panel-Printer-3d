@@ -166,7 +166,9 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
       '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2M3 5l3-3 3 3"/></svg>';
     exportBtn.addEventListener('click', (event) => {
       event.stopPropagation();
-      onExport?.(project.id, exportBtn);
+      // Keyboard activation keeps focus restoration for accessibility; pointer
+      // clicks should not leave the card in :focus-within after the dialog closes.
+      onExport?.(project.id, exportBtn, { restoreFocus: event.detail === 0 });
     });
 
     card.appendChild(open);

@@ -126,7 +126,8 @@ export function createExporter({ getState, getMeshes }) {
 
 
   function openExportDialog({ returnFocus: focusTarget } = {}) {
-    returnFocus = focusTarget instanceof HTMLElement ? focusTarget : trigger;
+    if (focusTarget === null) returnFocus = null;
+    else returnFocus = focusTarget instanceof HTMLElement ? focusTarget : trigger;
     const hasSelection = getState().selected.length > 0;
     selectionOption.disabled = !hasSelection;
     scopeSelect.value = hasSelection ? 'selection' : 'scene';
@@ -142,8 +143,9 @@ export function createExporter({ getState, getMeshes }) {
     if (busy) return;
     modal.classList.remove('show');
     invalidateDecimation();
-    const focusTarget = returnFocus && returnFocus.isConnected ? returnFocus : trigger;
-    focusTarget?.focus();
+    const focusTarget = returnFocus && returnFocus.isConnected ? returnFocus : null;
+    if (focusTarget) focusTarget.focus();
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     returnFocus = trigger;
   }
 

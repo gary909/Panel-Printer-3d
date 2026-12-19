@@ -3871,12 +3871,12 @@ async function openProject(id) {
 
 let projectExportPending = false;
 
-async function exportProjectFromHome(id, trigger) {
+async function exportProjectFromHome(id, trigger, options = {}) {
   if (!id || projectExportPending) return;
   projectExportPending = true;
   try {
     if (!(await loadProjectIntoState(id))) return;
-    exporter.open({ returnFocus: trigger });
+    exporter.open({ returnFocus: options.restoreFocus === false ? null : trigger });
   } finally {
     projectExportPending = false;
   }
