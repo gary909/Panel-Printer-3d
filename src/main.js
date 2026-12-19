@@ -928,9 +928,11 @@ function panelTopLift() {
 
 // ---- line marking drawing & endpoints ---------------------------------------
 // Lines are local-X bars centred on their mesh origin. Two clicked points set
-// the endpoints; Shift constrains the free endpoint to 45-degree steps.
+// the endpoints; Shift constrains the free endpoint to 15-degree steps.
 
 const MIN_LINE_LENGTH = 0.5;
+const LINE_SNAP_DEG = 15;
+const LINE_SNAP_RAD = THREE.MathUtils.degToRad(LINE_SNAP_DEG);
 let lineDrag = null;
 
 function isLineHandle(id) {
@@ -984,19 +986,31 @@ function constrainLineEndpoint(start, raw, { shift = false, step = 0 } = {}) {
     const dist = Math.hypot(rawDx, rawDz);
     if (dist < 1e-9) return { x: start.x, z: start.z, length: 0 };
     const angle = Math.atan2(rawDz, rawDx);
-    const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+    const turns = Math.round(angle / LINE_SNAP_RAD);
+    const snapped = turns * LINE_SNAP_RAD;
     const ux = Math.cos(snapped);
     const uz = Math.sin(snapped);
     const along = rawDx * ux + rawDz * uz;
-    if (Math.abs(ux) > 0.999 || Math.abs(uz) > 0.999) {
-      const d = step > 0 ? Math.round(Math.max(0, along) / step) * step : Math.max(0, along);
+    const distance = Math.max(0, along);
+    const norm = ((turns % 24) + 24) % 24;
+    if (norm % 6 === 0) {
+      // Axis-aligned: snap the coordinate along that axis to the grid step.
+      const d = step > 0 ? Math.round(distance / step) * step : distance;
+      const signX = Math.round(ux);
+      const signZ = Math.round(uz);
+      x = start.x + signX * d;
+      z = start.z + signZ * d;
+    } else if (norm % 6 === 3) {
+      // 45-degree diagonals keep equal snapped X/Z components.
+      const comp = step > 0 ? Math.round((distance * Math.SQRT1_2) / step) * step : distance * Math.SQRT1_2;
+      x = start.x + (ux >= 0 ? 1 : -1) * comp;
+      z = start.z + (uz >= 0 ? 1 : -1) * comp;
+    } else {
+      // Other 15-degree directions keep the exact angle and snap distance
+      // along that ray to the current grid step.
+      const d = step > 0 ? Math.round(distance / step) * step : distance;
       x = start.x + ux * d;
       z = start.z + uz * d;
-    } else {
-      const comp = Math.round((Math.max(0, along) * Math.SQRT1_2) / step) * step;
-      const resolved = step > 0 ? comp : Math.max(0, along) * Math.SQRT1_2;
-      x = start.x + Math.sign(ux || 1) * resolved;
-      z = start.z + Math.sign(uz || 1) * resolved;
     }
   } else {
     x = snapLineValue(raw.x, step);
@@ -1478,9 +1492,9 @@ const lineHint = document.getElementById("line-hint");
 let rotateDragActive = false;
 
 const LINE_HINT_TEXT = {
-  start: 'Click start and end points · <strong>Shift</strong> snaps 45° · <strong>Esc</strong> cancels',
-  finish: 'Click the end point · <strong>Shift</strong> snaps 45° · <strong>Esc</strong> cancels',
-  drag: 'Hold <strong>Shift</strong> to snap the endpoint to 45°',
+  start: 'Click start and end points · <strong>Shift</strong> snaps 15° · <strong>Esc</strong> cancels',
+  finish: 'Click the end point · <strong>Shift</strong> snaps 15° · <strong>Esc</strong> cancels',
+  drag: 'Hold <strong>Shift</strong> to snap the endpoint to 15°',
 };
 
 // Update the line-tool tip from the draw/endpoint-drag state.

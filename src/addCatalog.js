@@ -150,7 +150,7 @@ const MARKINGS = [
     params: { length: 40, line: 1, t: 0.4 },
     icon: 'markingLine',
     drawLine: true,
-    tip: 'Draw a line marking (click two points; Shift snaps 45°)',
+    tip: 'Draw a line marking (click two points; Shift snaps 15°)',
   },
   ...buildPotMarkings(),
   ...buildSliderMarkings(),
