@@ -1583,6 +1583,12 @@ section:first-child {
   font-weight: 600;
 }
 
+.export-formats button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .export-formats-multi {
   grid-template-columns: repeat(2, 1fr);
   margin-top: 8px;
@@ -1598,6 +1604,26 @@ section:first-child {
 .export-colour-note strong {
   color: var(--text);
   font-weight: 600;
+}
+
+.export-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+#export-confirm {
+  min-width: 112px;
+  color: #fff;
+  font-weight: 600;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+#export-confirm:hover:where(:not(:disabled)) {
+  color: #fff;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 #settings-dialog h2,

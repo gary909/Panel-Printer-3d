@@ -22,9 +22,11 @@ export function createExporter({ getState, getMeshes }) {
   const decimateValue = document.getElementById('export-decimate-value');
   const decimated = document.getElementById('export-decimated');
   const empty = document.getElementById('export-empty');
+  const exportConfirm = document.getElementById('export-confirm');
   const trigger = document.getElementById('export');
 
   const MIN_DECIMATE_TRIS = 24;
+  let selectedFormat = 'stl';
   let busy = false;
   let previewTimer = null;
   let previewToken = 0;
@@ -57,6 +59,16 @@ export function createExporter({ getState, getMeshes }) {
     return { verts, tris };
   }
 
+  function syncFormatSelection(isEmpty = exportObjects().length === 0) {
+    formatButtons.forEach((btn) => {
+      const selected = btn.dataset.format === selectedFormat;
+      btn.classList.toggle('selected', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+      btn.disabled = busy || isEmpty;
+    });
+    if (exportConfirm) exportConfirm.disabled = busy || isEmpty || !selectedFormat;
+  }
+
   function updateExportState() {
     const objects = exportObjects();
     const stats = collectExportStats(objects);
@@ -66,7 +78,7 @@ export function createExporter({ getState, getMeshes }) {
     empty.hidden = !isEmpty;
     scopeSelect.disabled = busy;
     decimate.disabled = busy || isEmpty;
-    formatButtons.forEach((btn) => { btn.disabled = busy || isEmpty; });
+    syncFormatSelection(isEmpty);
   }
 
   function setExportBusy(isBusy) {
@@ -265,7 +277,7 @@ export function createExporter({ getState, getMeshes }) {
   }
 
   async function downloadExport(format) {
-    if (busy || !exportObjects().length) return;
+    if (busy || !format || !exportObjects().length) return;
 
     const reduction = Number(decimate.value) / 100;
     setExportBusy(true);
@@ -353,8 +365,14 @@ export function createExporter({ getState, getMeshes }) {
     if (Number(decimate.value) > 0) schedulePreview();
   });
   formatButtons.forEach((btn) => {
-    btn.addEventListener('click', () => downloadExport(btn.dataset.format));
+    btn.addEventListener('click', () => {
+      if (busy) return;
+      selectedFormat = btn.dataset.format;
+      syncFormatSelection();
+    });
   });
+  exportConfirm?.addEventListener('click', () => downloadExport(selectedFormat));
+  syncFormatSelection();
   // Runs after the focused control has handled the key (bubble phase), then keeps
   // scene shortcuts (undo, delete, tool keys…) from firing behind the dialog.
   dialog?.addEventListener('keydown', (event) => {
