@@ -1061,7 +1061,8 @@ section:first-child {
 }
 
 #save-as-modal,
-#create-panel-modal {
+#create-panel-modal,
+#text-add-modal {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.35);
@@ -1074,12 +1075,14 @@ section:first-child {
 }
 
 #save-as-modal.show,
-#create-panel-modal.show {
+#create-panel-modal.show,
+#text-add-modal.show {
   pointer-events: auto;
 }
 
 #save-as-dialog,
-#create-panel-dialog {
+#create-panel-dialog,
+#text-add-dialog {
   background: var(--panel-bg);
   padding: 20px 22px;
   border: 1px solid var(--border);
@@ -1109,12 +1112,14 @@ section:first-child {
 }
 
 #save-as-modal.show #save-as-dialog,
-#create-panel-modal.show #create-panel-dialog {
+#create-panel-modal.show #create-panel-dialog,
+#text-add-modal.show #text-add-dialog {
   transform: none;
 }
 
 #save-as-dialog h2,
-#create-panel-dialog h2 {
+#create-panel-dialog h2,
+#text-add-dialog h2 {
   margin: 0 0 14px;
   font-size: 16px;
 }
@@ -1127,7 +1132,8 @@ section:first-child {
   color: var(--muted);
 }
 
-#save-as-name {
+#save-as-name,
+#text-add-input {
   height: 32px;
   padding: 0 9px;
   font: inherit;
@@ -1138,13 +1144,15 @@ section:first-child {
   background: #fff;
 }
 
-#save-as-name:focus {
+#save-as-name:focus,
+#text-add-input:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
 }
 
-#save-as-dialog .hint {
+#save-as-dialog .hint,
+#text-add-dialog .hint {
   margin: 10px 0 0;
 }
 
@@ -1157,14 +1165,16 @@ section:first-child {
 }
 
 #save-as-confirm,
-#create-panel-confirm {
+#create-panel-confirm,
+#text-add-confirm {
   color: #fff;
   background: var(--accent);
   border-color: var(--accent);
 }
 
 #save-as-confirm:hover:where(:not(:disabled)),
-#create-panel-confirm:hover:where(:not(:disabled)) {
+#create-panel-confirm:hover:where(:not(:disabled)),
+#text-add-confirm:hover:where(:not(:disabled)) {
   color: #fff;
   background: var(--accent-hover);
   border-color: var(--accent-hover);

@@ -3,7 +3,7 @@
 //  - shape:   ordinary parametric shape (work-plane placement)
 //  - hole:    cutter preset (solid = false, auto depth to pass through the panel)
 //  - marking: thin marking shape that sits on the main panel's top face
-//  - text:    the text prompt flow (also placed on the panel top)
+//  - text:    the in-app text dialog flow (also placed on the panel top)
 export const ADD_ICONS = {
   box: '<path d="M12 2.8 21 7.4v9.2L12 21.2 3 16.6V7.4z"/><path d="M3 7.4l9 4.6 9-4.6"/><path d="M12 12v9.2"/>',
   cylinder: '<ellipse cx="12" cy="6.3" rx="7.5" ry="2.9"/><path d="M4.5 6.3v11.4c0 1.6 3.36 2.9 7.5 2.9s7.5-1.3 7.5-2.9V6.3"/>',

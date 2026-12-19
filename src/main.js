@@ -44,6 +44,7 @@ import {
 import { playIntro } from './intro.js';
 import { createHome } from './home.js';
 import { createSaveAsDialog } from './saveAs.js';
+import { createTextDialog } from './textDialog.js';
 import { createPanelDialog } from './createPanelDialog.js';
 import { gridFitForPreset } from './panelPresets.js';
 import { createTextMesh, rebuildTextMesh, rebuildTextMeshSync, DEFAULT_TEXT_PARAMS, TEXT_PARAM_SPECS } from './text.js';
@@ -787,17 +788,28 @@ function commitShape(mesh, options = {}) {
 
 function addShape(type, params, options) {
   if (type === 'text') {
-    addTextShape();
+    openTextDialog();
     return null;
   }
   return commitShape(SHAPE_FACTORIES[type](params), options);
 }
 
-async function addTextShape() {
-  const text = window.prompt('Text to add', 'Panel 3D');
-  if (!text || !text.trim()) return;
-  const mesh = await createTextMesh(text.trim(), DEFAULT_TEXT_PARAMS);
-  beginPlacement(mesh, 'text', DEFAULT_TEXT_PARAMS, true, { liftToPanel: true, itemId: 'text' });
+function openTextDialog() {
+  textDialog.open(DEFAULT_TEXT_PARAMS.text);
+}
+
+let textCreationPending = false;
+
+async function addTextShape(text) {
+  const value = String(text || '').trim();
+  if (!value || textCreationPending) return;
+  textCreationPending = true;
+  try {
+    const mesh = await createTextMesh(value, DEFAULT_TEXT_PARAMS);
+    beginPlacement(mesh, 'text', DEFAULT_TEXT_PARAMS, true, { liftToPanel: true, itemId: 'text' });
+  } finally {
+    textCreationPending = false;
+  }
 }
 
 // ---- shape placement (Tinkercad-style) --------------------------------------
@@ -1161,7 +1173,7 @@ function onToolbarAdd(itemId) {
   const item = findAddItem(itemId);
   if (!item) return;
   if (item.kind === 'text') {
-    addTextShape();
+    openTextDialog();
     return;
   }
   if (item.kind === 'hole') {
@@ -3930,6 +3942,7 @@ const home = createHome({
 });
 
 const saveAsDialog = createSaveAsDialog({ onSave: saveProjectAs });
+const textDialog = createTextDialog({ onSubmit: addTextShape });
 
 const panelDialog = createPanelDialog({
   settings,
