@@ -98,7 +98,7 @@ function templatePreview(template, index = 0) {
 
 // The project launcher: a create shortcut, a scrollable template strip, and the
 // saved panels. Purely presentational — the editor is wired up through callbacks.
-export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate }) {
+export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, onExport }) {
   const root = document.getElementById('home');
   const grid = document.getElementById('home-grid');
   const empty = document.getElementById('home-empty');
@@ -157,7 +157,20 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate })
       if (window.confirm(`Delete “${name}”? This cannot be undone.`)) onDelete(project.id);
     });
 
+    const exportBtn = document.createElement('button');
+    exportBtn.type = 'button';
+    exportBtn.className = 'project-export';
+    exportBtn.title = 'Export panel';
+    exportBtn.setAttribute('aria-label', `Export ${project.name || 'panel'}`);
+    exportBtn.innerHTML =
+      '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2M3 5l3-3 3 3"/></svg>';
+    exportBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onExport?.(project.id, exportBtn);
+    });
+
     card.appendChild(open);
+    card.appendChild(exportBtn);
     card.appendChild(remove);
     return card;
   }

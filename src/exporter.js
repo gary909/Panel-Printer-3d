@@ -27,6 +27,7 @@ export function createExporter({ getState, getMeshes }) {
 
   const MIN_DECIMATE_TRIS = 24;
   let selectedFormat = 'stl';
+  let returnFocus = trigger;
   let busy = false;
   let previewTimer = null;
   let previewToken = 0;
@@ -124,7 +125,8 @@ export function createExporter({ getState, getMeshes }) {
   }
 
 
-  function openExportDialog() {
+  function openExportDialog({ returnFocus: focusTarget } = {}) {
+    returnFocus = focusTarget instanceof HTMLElement ? focusTarget : trigger;
     const hasSelection = getState().selected.length > 0;
     selectionOption.disabled = !hasSelection;
     scopeSelect.value = hasSelection ? 'selection' : 'scene';
@@ -140,7 +142,9 @@ export function createExporter({ getState, getMeshes }) {
     if (busy) return;
     modal.classList.remove('show');
     invalidateDecimation();
-    trigger?.focus();
+    const focusTarget = returnFocus && returnFocus.isConnected ? returnFocus : trigger;
+    focusTarget?.focus();
+    returnFocus = trigger;
   }
 
   function buildExportGroup() {

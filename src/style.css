@@ -1119,7 +1119,8 @@ section:first-child {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 30;
+  /* Above the project launcher (#home 5000) and settings (5900). */
+  z-index: 5950;
   /* Same fade treatment as the settings overlay. */
   pointer-events: none;
 }
@@ -2496,8 +2497,32 @@ section:first-child {
     border-color 0.18s ease, color 0.18s ease;
 }
 
+.project-export {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #ffc3ab;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.9);
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.35s ease, background 0.18s ease,
+    border-color 0.18s ease, color 0.18s ease;
+}
+
 .project-card:hover .project-delete,
-.project-card:focus-within .project-delete {
+.project-card:hover .project-export,
+.project-card:focus-within .project-delete,
+.project-card:focus-within .project-export {
   opacity: 1;
   transform: scale(1);
   pointer-events: auto;
@@ -2510,7 +2535,15 @@ section:first-child {
   transform: scale(1.05);
 }
 
+.project-export:hover {
+  background: #ffe2d6;
+  border-color: var(--accent);
+  color: var(--accent-hover);
+  transform: scale(1.05);
+}
+
 .project-delete svg,
+.project-export svg,
 .dialog-close svg {
   display: block;
   width: 12px;
@@ -2519,9 +2552,11 @@ section:first-child {
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.project-delete:focus-visible {
+.project-delete:focus-visible,
+.project-export:focus-visible {
   opacity: 1;
   outline: none;
   box-shadow: var(--focus-ring);

@@ -656,7 +656,7 @@ const ui = createUI({
   onDelete,
   onToggleLock,
   onBoolean,
-  onExport: exporter.open,
+  onExport: () => exporter.open(),
   onImport: importModel,
   onReferenceImage,
   onReferenceParam,
@@ -3824,11 +3824,8 @@ function clearScene() {
   updateHistoryUI();
 }
 
-async function openProject(id) {
+async function loadProjectIntoState(id) {
   if (!id) return false;
-  // Coming from the launcher: start from the 3D perspective home view so a new
-  // or reopened panel always tilts up into the flat 2D plan view.
-  if (document.body.classList.contains("home-open")) resetToHomePerspective();
   const project = getProject(id);
   const loaded = await loadProjectScene(id);
   if (loaded.readOnly) {
@@ -3857,10 +3854,32 @@ async function openProject(id) {
   ui.refresh();
   updateMeasure();
   updateDropButton();
-  const panel = findMainPanel() || objects[0];
+  return true;
+}
+
+async function openProject(id) {
+  if (!id) return false;
+  // Coming from the launcher: start from the 3D perspective home view so a new
+  // or reopened panel always tilts up into the flat 2D plan view.
+  if (document.body.classList.contains("home-open")) resetToHomePerspective();
+  if (!(await loadProjectIntoState(id))) return false;
+  const panel = findMainPanel() || state.shapes[0];
   if (panel) enterPanelPlanView(panel);
   home.hide();
   return true;
+}
+
+let projectExportPending = false;
+
+async function exportProjectFromHome(id, trigger) {
+  if (!id || projectExportPending) return;
+  projectExportPending = true;
+  try {
+    if (!(await loadProjectIntoState(id))) return;
+    exporter.open({ returnFocus: trigger });
+  } finally {
+    projectExportPending = false;
+  }
 }
 
 async function createNewPanel() {
@@ -3975,6 +3994,7 @@ const home = createHome({
   onOpen: openProject,
   onCreate: createNewPanel,
   onTemplate: createPanelFromTemplate,
+  onExport: exportProjectFromHome,
   onDelete: (id) => {
     if (id === currentProjectId) {
       currentProjectId = null;
