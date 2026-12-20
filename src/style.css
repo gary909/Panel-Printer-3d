@@ -194,8 +194,16 @@ aside {
 #toolbar {
   left: 16px;
   width: 208px;
-  padding-top: 8px;
-  padding-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  max-height: none;
+  overflow: visible;
   /* Above the bottom-left Settings/help buttons (z-index 20) so an expanded
      Add panel is never hidden behind them; below tips (25) and modals. */
   z-index: 21;
@@ -271,14 +279,16 @@ aside h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: 0 0 auto;
   width: 100%;
-  height: 24px;
+  height: 42px;
   white-space: nowrap;
-  padding: 0;
+  padding: 0 14px;
   margin: 0;
-  background: transparent;
-  border: none;
-  border-radius: 8px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
   font: inherit;
   font-size: 11px;
   font-weight: 700;
@@ -290,8 +300,8 @@ aside h2 {
 
 #shapes-toggle:hover {
   color: var(--accent);
-  background: transparent;
-  border-color: transparent;
+  background: var(--panel-bg);
+  border-color: var(--border-strong);
 }
 
 #shapes-toggle .chevron {
@@ -303,6 +313,16 @@ aside h2 {
 
 #shapes-toggle[aria-expanded='true'] .chevron {
   transform: rotate(90deg);
+}
+
+#add-panel {
+  padding: 10px 14px 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
 }
 
 #add-panel[hidden] {
@@ -362,7 +382,7 @@ aside h2 {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
-  margin-top: 8px;
+  margin-top: 0;
 }
 
 #add-tabs button {
