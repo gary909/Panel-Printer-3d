@@ -195,12 +195,29 @@ export function createUI({
   }
   renderAddPanel();
 
+  let addPanelOpen = false;
+  let addPanelCloseTimer = null;
+  function finishAddPanelClose() {
+    if (addPanelOpen || !addPanel.classList.contains('closing')) return;
+    clearTimeout(addPanelCloseTimer);
+    addPanelCloseTimer = null;
+    addPanel.classList.remove('closing');
+    addPanel.hidden = true;
+  }
+
   if (shapesToggle && addPanel) {
+    addPanel.addEventListener('animationend', (event) => {
+      if (event.target === addPanel && event.animationName === 'add-panel-out') finishAddPanelClose();
+    });
     shapesToggle.addEventListener('click', () => {
-      const willOpen = addPanel.hidden;
-      addPanel.hidden = !willOpen;
+      const willOpen = !addPanelOpen;
+      addPanelOpen = willOpen;
       shapesToggle.setAttribute('aria-expanded', String(willOpen));
       if (willOpen) {
+        clearTimeout(addPanelCloseTimer);
+        addPanelCloseTimer = null;
+        addPanel.classList.remove('closing');
+        addPanel.hidden = false;
         renderAddPanel();
         addPanel.classList.remove('appearing');
         void addPanel.offsetWidth;
@@ -208,6 +225,9 @@ export function createUI({
       } else {
         addPanel.classList.remove('appearing');
         addList?.classList.remove('switching');
+        addPanel.classList.add('closing');
+        clearTimeout(addPanelCloseTimer);
+        addPanelCloseTimer = setTimeout(finishAddPanelClose, 220);
       }
     });
   }
