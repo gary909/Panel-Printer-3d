@@ -1986,6 +1986,54 @@ section:first-child {
   position: relative;
 }
 
+#inspector-content {
+  display: grid;
+}
+
+#inspector-empty,
+.inspector-collapsible {
+  grid-area: 1 / 1;
+}
+
+#inspector-empty {
+  align-self: start;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 140ms ease, visibility 0s;
+}
+
+#inspector.open #inspector-empty {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 140ms ease, visibility 0s linear 140ms;
+}
+
+#inspector.closing #inspector-empty {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 160ms ease 340ms, visibility 0s;
+}
+
+.inspector-collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 170ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+#inspector.open .inspector-collapsible {
+  grid-template-rows: 1fr;
+}
+
+#inspector.closing .inspector-collapsible {
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 500ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.inspector-collapsible-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .lock-toggle {
   position: absolute;
   top: -10px;
@@ -2032,6 +2080,67 @@ section:first-child {
 .lock-toggle.locked {
   color: #b97f04;
   background: rgba(240, 180, 41, 0.2);
+}
+
+@keyframes inspector-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes inspector-content-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes inspector-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes inspector-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+#inspector.appearing .inspector-collapsible-inner {
+  animation: inspector-content-in 170ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+#inspector.closing .inspector-collapsible-inner {
+  animation: inspector-content-out 500ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  pointer-events: none;
+}
+
+#inspector.closing {
+  pointer-events: none;
+}
+
+#inspector.appearing .lock-toggle:not([hidden]) {
+  animation: inspector-fade-in 170ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+#inspector.closing .lock-toggle:not([hidden]) {
+  animation: inspector-fade-out 500ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 /* While placing a configurable shape, the inspector shows only its parameter
@@ -2671,5 +2780,15 @@ body.home-open #tooltip {
 
   #add-panel.closing {
     animation-name: add-panel-fade-out;
+  }
+
+  #inspector.appearing .inspector-collapsible-inner,
+  #inspector.appearing .lock-toggle:not([hidden]) {
+    animation-name: inspector-fade-in;
+  }
+
+  #inspector.closing .inspector-collapsible-inner,
+  #inspector.closing .lock-toggle:not([hidden]) {
+    animation-name: inspector-fade-out;
   }
 }

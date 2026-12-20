@@ -48,7 +48,8 @@ export function createUI({
   onToggleAutoSubtractHoles,
   getAddActiveId,
 }) {
-  const inspectorEmpty = document.getElementById('inspector-empty');
+  const inspector = document.getElementById('inspector');
+  const inspectorContent = inspector?.querySelector('.inspector-collapsible-inner');
   const inspectorBody = document.getElementById('inspector-body');
   const inspectorName = document.getElementById('inspector-name');
   const scaleInput = document.getElementById('scale');
@@ -676,6 +677,50 @@ export function createUI({
     return "Object";
   }
 
+  let inspectorOpen = false;
+  let inspectorCloseTimer = null;
+
+  function finishInspectorClose() {
+    if (inspectorOpen || !inspector?.classList.contains("closing")) return;
+    clearTimeout(inspectorCloseTimer);
+    inspectorCloseTimer = null;
+    inspector.classList.remove("closing");
+    inspectorBody.hidden = true;
+    if (transformSection) transformSection.hidden = true;
+    if (alignSection) alignSection.hidden = true;
+    if (lockToggle) lockToggle.hidden = true;
+  }
+
+  function openInspector() {
+    if (!inspector) return;
+    clearTimeout(inspectorCloseTimer);
+    inspectorCloseTimer = null;
+    inspectorOpen = true;
+    inspector.classList.remove("closing", "appearing");
+    inspector.classList.add("open");
+    inspectorBody.hidden = false;
+    void inspector.offsetWidth;
+    inspector.classList.add("appearing");
+  }
+
+  function closeInspector() {
+    if (!inspector) return;
+    inspectorOpen = false;
+    inspector.classList.remove("open", "appearing");
+    inspector.classList.add("closing");
+    clearTimeout(inspectorCloseTimer);
+    inspectorCloseTimer = setTimeout(finishInspectorClose, 560);
+  }
+
+  if (inspector && inspectorContent) {
+    inspector.addEventListener("animationend", (event) => {
+      if (event.target !== inspectorContent) return;
+      if (event.animationName === "inspector-content-out" || event.animationName === "inspector-fade-out") {
+        finishInspectorClose();
+      }
+    });
+  }
+
   function refresh() {
     const draft = getPlacementDraft ? getPlacementDraft() : null;
     const hasDraft = Boolean(draft);
@@ -683,12 +728,14 @@ export function createUI({
     const primary = sel[0];
     const hasSelection = sel.length > 0;
 
-    inspectorEmpty.hidden = hasSelection || hasDraft;
-    inspectorBody.hidden = !(hasSelection || hasDraft);
+    const inspectorShouldOpen = hasSelection || hasDraft;
+    if (inspectorShouldOpen && !inspectorOpen) openInspector();
+    else if (!inspectorShouldOpen && inspectorOpen) closeInspector();
+    const inspectorClosing = inspector?.classList.contains("closing") === true;
     inspectorBody.classList.toggle('placement', hasDraft);
     const locked = !hasDraft && hasSelection && sel.every((o) => o.userData.locked === true);
     if (lockToggle) {
-      lockToggle.hidden = hasDraft || hasSelection === false;
+      if (!inspectorClosing) lockToggle.hidden = hasDraft || hasSelection === false;
       lockToggle.classList.toggle('locked', locked);
       lockToggle.setAttribute('aria-pressed', String(locked));
       lockToggle.dataset.tip = locked ? 'Unlock this object' : 'Lock this object so it cannot be moved or edited';
@@ -708,7 +755,7 @@ export function createUI({
     groupBtn.disabled = sel.length < 2;
     ungroupBtn.disabled = !sel.some((o) => o.isGroup);
     // Align needs two or more shapes, so it only shows up once there are.
-    if (alignSection) alignSection.hidden = sel.length < 2;
+    if (alignSection && !inspectorClosing) alignSection.hidden = sel.length < 2;
     alignBtns.forEach((b) => { b.disabled = sel.length < 2; });
     if (hasDraft) {
       renderDraftDimensions(draft);
@@ -768,8 +815,11 @@ export function createUI({
   // is left alone so typing is never overwritten mid-edit.
   function setTransformValues(values) {
     if (!transformSection) return;
-    transformSection.hidden = !values;
-    if (!values) return;
+    if (!values) {
+      if (!inspector?.classList.contains("closing")) transformSection.hidden = true;
+      return;
+    }
+    transformSection.hidden = false;
     const unit = getUnit(settings);
     if (transformUnitSize) transformUnitSize.textContent = unit;
     if (transformUnitPos) transformUnitPos.textContent = unit;
