@@ -227,7 +227,7 @@ export function createUI({
         addList?.classList.remove('switching');
         addPanel.classList.add('closing');
         clearTimeout(addPanelCloseTimer);
-        addPanelCloseTimer = setTimeout(finishAddPanelClose, 220);
+        addPanelCloseTimer = setTimeout(finishAddPanelClose, 300);
       }
     });
   }
