@@ -207,7 +207,7 @@ export function createUI({
 
   if (shapesToggle && addPanel) {
     addPanel.addEventListener('animationend', (event) => {
-      if (event.target === addPanel && event.animationName === 'add-panel-out') finishAddPanelClose();
+      if (event.target === addPanel && (event.animationName === 'add-panel-out' || event.animationName === 'add-panel-fade-out')) finishAddPanelClose();
     });
     shapesToggle.addEventListener('click', () => {
       const willOpen = !addPanelOpen;
@@ -227,7 +227,7 @@ export function createUI({
         addList?.classList.remove('switching');
         addPanel.classList.add('closing');
         clearTimeout(addPanelCloseTimer);
-        addPanelCloseTimer = setTimeout(finishAddPanelClose, 300);
+        addPanelCloseTimer = setTimeout(finishAddPanelClose, 560);
       }
     });
   }

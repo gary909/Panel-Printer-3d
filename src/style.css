@@ -331,12 +331,30 @@ aside h2 {
   }
 }
 
+@keyframes add-panel-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes add-panel-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 #add-panel.appearing {
   animation: add-panel-in 170ms cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 
 #add-panel.closing {
-  animation: add-panel-out 260ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: add-panel-out 500ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   pointer-events: none;
 }
 
@@ -2621,11 +2639,17 @@ body.home-open #tooltip {
   #home .home-section,
   #splash,
   .splash-box,
-  #add-panel.appearing,
-  #add-panel.closing,
   #add-list.switching {
     transition-duration: 1ms !important;
     transition-delay: 0s !important;
     animation-duration: 1ms !important;
+  }
+
+  #add-panel.appearing {
+    animation-name: add-panel-fade-in;
+  }
+
+  #add-panel.closing {
+    animation-name: add-panel-fade-out;
   }
 }
