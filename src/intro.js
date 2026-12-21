@@ -3,6 +3,7 @@
 const SPLASH_MS = 1600;
 const FADE_MS = 450;
 const REDUCED_MS = 400;
+const COMPLETE_HOLD_MS = 120;
 
 const STATUS_LINES = [
   'Starting up…',
@@ -28,6 +29,10 @@ export function playIntro({ instant = false } = {}) {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const hold = reduce ? REDUCED_MS : SPLASH_MS;
   const fade = reduce ? 0 : FADE_MS;
+
+  // Fill the loading bar fully, then hold it briefly before dismissing.
+  const fillMs = Math.max(120, hold - COMPLETE_HOLD_MS);
+  splash.style.setProperty("--splash-fill", `${fillMs}ms`);
 
   // Bottom-of-box status ticker: one line at a time, swapped instantly.
   // The stream always runs, even when reduced motion shortens the splash hold.

@@ -2266,7 +2266,7 @@ section:first-child {
   width: 0%;
   border-radius: 999px;
   background: linear-gradient(90deg, #ffd166, #ff6a3d 60%, #b3327f);
-  animation: splash-fill 1.8s ease-out forwards;
+  animation: splash-fill var(--splash-fill, 1480ms) ease-out forwards;
 }
 
 @keyframes splash-fill {
