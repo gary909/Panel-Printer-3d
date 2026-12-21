@@ -1,4 +1,3 @@
-import { createViewCube } from "./viewcube.js";
 import * as THREE from 'three';
 import {
   createRenderer,
@@ -11,8 +10,6 @@ import {
   handleResize,
   applyEnvironment,
   applyLighting,
-  HOME_CAMERA_POSITION,
-  HOME_TARGET,
 } from './scene.js';
 import {
   LIGHTING_PRESETS,
@@ -27,6 +24,7 @@ import { booleanOperation, combineGroupToMesh, evaluateGeometries } from './bool
 import { createResizeFrame, updateResizeFrame, pickResizeHandle, setHoveredResizeHandle, setResizeFrameInk, showResizeMeasures, hideResizeMeasures, showRotationChip, hideRotationChip } from './resizeFrame.js';
 import { cornerPoints, cornerTarget, heightTarget, applyCornerScale, applyHeightScale, resetSnapshots, EDGE_HANDLES, edgeTarget } from './selectionResize.js';
 import { createSelectionBounds } from './selectionBounds.js';
+import { createCameraView } from './cameraView.js';
 import { createRotationHandles, updateRotationHandles, pickRotationHandle, setHoveredRotationHandle, setRotationHandlesInk } from './rotationHandles.js';
 import { createLineHandles, updateLineHandles, pickLineHandle, setHoveredLineHandle, setLineHandlesInk, updateLineStart, hideLineStart } from './lineHandles.js';
 import { createRuler } from './ruler.js';
@@ -67,22 +65,16 @@ const container = document.getElementById('app');
 
 const renderer = createRenderer(container);
 const scene = createScene();
-let camera = createCamera(container);
-const perspectiveCamera = camera;
-let orthoCamera = null;
-let isOrtho = false;
+const initialCamera = createCamera(container);
 const lights = createLights(scene);
 const { ground, gridGroup } = createGround(scene);
 
-// The default (home) view is derived from the work-area size in applySettings.
-const homeView = { position: HOME_CAMERA_POSITION.clone(), target: HOME_TARGET.clone() };
 // The gizmo is what the toolbar's three buttons switch: Move = translate arrows,
 // Rotate = rotate rings, Scale = scale arrows ending in squares. Pressing the lit
 // button again hides it. The on-object squares and the curved arrows are separate
 // handles and stay visible whatever the gizmo is doing.
 let gizmoMode = "translate";
 let gizmoVisible = false;
-let homeApplied = false;
 applyEnvironment(renderer, scene);
 
 // Tinkercad-style resize frame drawn around the current selection.
@@ -289,148 +281,22 @@ const rulerSprite = new THREE.Sprite(
 rulerSprite.renderOrder = 999;
 rulerGroup.add(rulerSprite);
 
-const controls = createControls(camera, renderer.domElement);
+const controls = createControls(initialCamera, renderer.domElement);
 controls.maxPolarAngle = Math.PI - 0.02; // allow the nav cube to reach the bottom face
-const transformControls = createTransformControls(camera, renderer.domElement);
+const transformControls = createTransformControls(initialCamera, renderer.domElement);
 scene.add(transformControls.getHelper());
-handleResize(renderer, () => camera, container);
 
-// Smooth camera transitions for the view buttons (home / fit / zoom).
-let viewTween = null;
-function flyTo(pos, tgt, ms = 380, zoom = null, done = null) {
-  viewTween = {
-    p0: camera.position.clone(),
-    t0: controls.target.clone(),
-    p1: pos.clone(),
-    t1: tgt.clone(),
-    s: performance.now(),
-    ms,
-    z0: camera.zoom,
-    z1: zoom === null ? camera.zoom : zoom,
-    done,
-  };
-}
-function updateViewTween(now) {
-  if (!viewTween) return;
-  const v = viewTween;
-  const k = Math.min(1, (now - v.s) / v.ms);
-  const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-  camera.position.lerpVectors(v.p0, v.p1, e);
-  controls.target.lerpVectors(v.t0, v.t1, e);
-  if (v.z0 !== v.z1) {
-    camera.zoom = v.z0 + (v.z1 - v.z0) * e;
-    camera.updateProjectionMatrix();
-  }
-  if (k >= 1) {
-    viewTween = null;
-    if (v.done) v.done();
-  }
-}
-controls.addEventListener("start", () => { viewTween = null; });
-
-// Zoom in / out buttons (top of the toolbar). factor < 1 moves the camera closer.
-function zoomView(factor) {
-  if (camera.isOrthographicCamera) {
-    const z = Math.max(0.05, Math.min(50, camera.zoom / factor));
-    flyTo(camera.position, controls.target, 200, z);
-    return;
-  }
-  const offset = camera.position.clone().sub(controls.target);
-  const dist = offset.length() * factor;
-  offset.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, dist)));
-  flyTo(controls.target.clone().add(offset), controls.target, 200);
-}
-document.getElementById('zoom-in').addEventListener('click', () => zoomView(0.85));
-document.getElementById('zoom-out').addEventListener('click', () => zoomView(1 / 0.85));
-
-// Reset the camera to the default ("home") view.
-// Frame the whole work area from the default viewing direction.
-function computeHomeView(s) {
-  const max = Math.max(s.gridWidth, s.gridLength);
-  const fov = THREE.MathUtils.degToRad(perspectiveCamera.fov);
-  const distance = (max * 0.5 / Math.tan(fov / 2)) * 1.1;
-  const dir = HOME_CAMERA_POSITION.clone().sub(HOME_TARGET).normalize();
-  homeView.target.set(0, max * 0.02, 0);
-  homeView.position.copy(homeView.target).addScaledVector(dir, distance);
-}
-
-function resetView() {
-  if (camera.isOrthographicCamera) {
-    const d = homeView.position.distanceTo(homeView.target);
-    const desired = 2 * Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov) / 2) * d;
-    const z = (orthoCamera.top - orthoCamera.bottom) / desired;
-    flyTo(homeView.position, homeView.target, 380, z);
-  } else {
-    flyTo(homeView.position, homeView.target);
-  }
-}
-
-document.getElementById('home-view').addEventListener('click', resetView);
-
-// Toggle between perspective and orthographic (flat) views.
-const projBtn = document.getElementById("projection-view");
-
-function setActiveCamera(cam) {
-  camera = cam;
-  controls.object = cam;
-  transformControls.camera = cam;
-  interaction.setCamera(cam);
-  cam.updateProjectionMatrix();
-  controls.update();
-}
-
-function updateProjectionButton() {
-  if (!projBtn) return;
-  projBtn.textContent = isOrtho ? "2D" : "3D";
-  projBtn.dataset.tip = isOrtho ? "Switch to perspective view" : "Switch to flat (orthographic) view";
-  projBtn.classList.toggle("active", isOrtho);
-  syncMenuContext();
-}
-
-// Return the editor camera to the 3D perspective home pose. Used when opening
-// or creating a panel from the launcher: the previous panel may have left the
-// editor in its flat 2D orthographic view, and the new panel should still tilt
-// up from perspective instead of just panning/zooming in 2D.
-function resetToHomePerspective() {
-  viewTween = null;
-  if (isOrtho) {
-    isOrtho = false;
-    setActiveCamera(perspectiveCamera);
-  }
-  perspectiveCamera.zoom = 1;
-  perspectiveCamera.position.copy(homeView.position);
-  controls.target.copy(homeView.target);
-  perspectiveCamera.updateProjectionMatrix();
-  controls.update();
-  updateProjectionButton();
-}
-
-function toggleProjection() {
-  viewTween = null;
-  const target = controls.target.clone();
-  const dir = camera.position.clone().sub(target);
-  const dist = dir.length() || 1;
-  dir.normalize();
-  const aspect = container.clientWidth / container.clientHeight;
-  if (!isOrtho) {
-    const h = 2 * Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov) / 2) * dist;
-    orthoCamera = new THREE.OrthographicCamera((-h * aspect) / 2, (h * aspect) / 2, h / 2, -h / 2, perspectiveCamera.near, perspectiveCamera.far);
-    orthoCamera.position.copy(target).addScaledVector(dir, dist);
-    orthoCamera.zoom = 1;
-    isOrtho = true;
-    setActiveCamera(orthoCamera);
-  } else {
-    const hEff = (orthoCamera.top - orthoCamera.bottom) / orthoCamera.zoom;
-    const d = (hEff / 2) / Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov) / 2);
-    perspectiveCamera.position.copy(target).addScaledVector(dir, d);
-    isOrtho = false;
-    setActiveCamera(perspectiveCamera);
-  }
-  controls.update();
-  updateProjectionButton();
-}
-
-projBtn?.addEventListener("click", toggleProjection);
+const cameraView = createCameraView({
+  initialCamera,
+  container,
+  controls,
+  transformControls,
+  setCamera: (nextCamera) => interaction.setCamera(nextCamera),
+  getObjectBox: objectBox,
+  onProjectionChange: syncMenuContext,
+});
+const view = cameraView.view;
+handleResize(renderer, () => view.camera, container);
 
 // Drops the selection straight down onto the work plane (y = 0).
 const dropBtn = document.getElementById("drop-to-plane");
@@ -440,89 +306,6 @@ function updateDropButton() {
 }
 
 dropBtn?.addEventListener("click", dropSelection);
-
-// Navigation cube (top-right, left of the inspector).
-function viewFromAxis(axis) {
-  viewTween = null;
-  const target = controls.target.clone();
-  const dist = camera.position.distanceTo(target) || 10;
-  if (!isOrtho) {
-    const h = 2 * Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov) / 2) * dist;
-    const aspect = container.clientWidth / container.clientHeight;
-    orthoCamera = new THREE.OrthographicCamera((-h * aspect) / 2, (h * aspect) / 2, h / 2, -h / 2, perspectiveCamera.near, perspectiveCamera.far);
-    orthoCamera.zoom = 1;
-    isOrtho = true;
-    setActiveCamera(orthoCamera);
-    updateProjectionButton();
-  }
-  const dir = new THREE.Vector3(axis[0], axis[1], axis[2]).normalize();
-  const pos = target.clone().addScaledVector(dir, dist);
-  flyTo(pos, target, 320, camera.zoom);
-}
-
-// ---- 2D plan view -----------------------------------------------------------
-// Default view for a panel: flat top-down orthographic. The tiny +Z tilt
-// matches the nav cube's TOP face — OrbitControls cannot sit on the exact pole
-// and this orientation keeps +X right / -Z up.
-const PLAN_VIEW_DIR = new THREE.Vector3(0, 1, 0.02).normalize();
-const PLAN_VIEW_MS = 550;
-const PLAN_VIEW_PAD = 1.35;
-
-// Top-down camera pose for a box plus the view height needed to fit its
-// footprint with padding (aspect aware, independent of thickness).
-function planViewPose(box) {
-  const centre = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
-  const aspect = Math.max(0.01, container.clientWidth / container.clientHeight || 1);
-  const tanHalf = Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov) / 2);
-  const needH = Math.max(size.z * PLAN_VIEW_PAD, (size.x * PLAN_VIEW_PAD) / aspect);
-  const distance = Math.max(needH / (2 * tanHalf), controls.minDistance);
-  const target = centre.clone();
-  const position = target.clone().addScaledVector(PLAN_VIEW_DIR, distance);
-  return { target, position, needH };
-}
-
-// Hands the finished tilt over to the orthographic camera, matching the
-// perspective framing so the shift is invisible (at top-down the projection of
-// a horizontal plane is a uniform scale, so the two views agree).
-function finishPlanView(pose) {
-  const distance = Math.max(1e-3, camera.position.distanceTo(controls.target));
-  const tanHalf = Math.tan(THREE.MathUtils.degToRad(perspectiveCamera.fov) / 2);
-  const height = Math.max(1e-3, 2 * tanHalf * distance);
-  const aspect = Math.max(0.01, container.clientWidth / container.clientHeight || 1);
-  orthoCamera = new THREE.OrthographicCamera((-height * aspect) / 2, (height * aspect) / 2, height / 2, -height / 2, perspectiveCamera.near, perspectiveCamera.far);
-  orthoCamera.position.copy(camera.position);
-  orthoCamera.zoom = Math.min(50, Math.max(0.05, height / pose.needH));
-  isOrtho = true;
-  setActiveCamera(orthoCamera);
-  updateProjectionButton();
-}
-
-// Tilt up into the flat 2D view of a panel: in perspective the camera rises to
-// top-down and then becomes orthographic; if already orthographic it just
-// tilts/frames in that camera.
-function enterPanelPlanView(panel) {
-  if (!panel) return;
-  const box = objectBox(panel);
-  if (box.isEmpty()) return;
-  const pose = planViewPose(box);
-  viewTween = null;
-  if (isOrtho) {
-    const height = Math.max(1e-3, orthoCamera.top - orthoCamera.bottom);
-    const zoom = Math.min(50, Math.max(0.05, height / pose.needH));
-    flyTo(pose.position, pose.target, PLAN_VIEW_MS, zoom);
-    return;
-  }
-  flyTo(pose.position, pose.target, PLAN_VIEW_MS, null, () => finishPlanView(pose));
-}
-
-const viewCube = createViewCube({
-  mount: document.getElementById("viewcube"),
-  getCamera: () => camera,
-  controls,
-  cancelTween: () => { viewTween = null; },
-  onFaceView: viewFromAxis,
-});
 
 // Settings (loaded from localStorage and applied to the scene).
 const settings = loadSettings();
@@ -657,19 +440,19 @@ window.panelPrinter?.menu?.onAction?.((action) => {
     return;
   }
   if (action === 'reset-view') {
-    resetView();
+    cameraView.resetView();
     return;
   }
   if (action === 'zoom-in') {
-    zoomView(0.85);
+    cameraView.zoomView(0.85);
     return;
   }
   if (action === 'zoom-out') {
-    zoomView(1 / 0.85);
+    cameraView.zoomView(1 / 0.85);
     return;
   }
   if (action === 'toggle-projection') {
-    toggleProjection();
+    cameraView.toggleProjection();
     return;
   }
   if (action === 'drop-to-plane') {
@@ -879,7 +662,7 @@ ui.setGizmoState({ mode: gizmoMode, visible: gizmoVisible });
 
 const interaction = createInteraction({
   renderer,
-  camera,
+  camera: view.camera,
   state,
   onSelectionChange: () => {
     pruneFreshShapes();
@@ -902,8 +685,8 @@ const interaction = createInteraction({
   onNudgeEnd,
   onToggleHoleKey: toggleHoleShortcut,
   onFocus: fitView,
-  onZoomIn: () => zoomView(0.85),
-  onZoomOut: () => zoomView(1 / 0.85),
+  onZoomIn: () => cameraView.zoomView(0.85),
+  onZoomOut: () => cameraView.zoomView(1 / 0.85),
   onCopy: copySelected,
   onPaste: pasteClipboard,
   onDrop: dropSelection,
@@ -1373,7 +1156,7 @@ function constrainLineEndpoint(start, raw, { shift = false, step = 0 } = {}) {
 function updateLineDrawStart(point, baseY) {
   updateLineStart(lineHandles, {
     point: new THREE.Vector3(point.x, baseY, point.z),
-    camera,
+    camera: view.camera,
     viewportHeight: renderer.domElement.clientHeight,
     visible: true,
   });
@@ -1429,7 +1212,7 @@ function onToolbarAdd(itemId) {
 
 function repositionPlacementGhost() {
   if (!placement || !placement.inside || !placement.pointer) return;
-  placementRaycaster.setFromCamera(placementPointer.set(placement.pointer.x, placement.pointer.y), camera);
+  placementRaycaster.setFromCamera(placementPointer.set(placement.pointer.x, placement.pointer.y), view.camera);
   const point = horizontalPoint(placementRaycaster, 0);
   if (!point) return;
   const step = state.snap;
@@ -1497,7 +1280,7 @@ function showCoordinateGuide(x, z, source) {
     panelBox: objectBox(panel),
     ghostX: x,
     ghostZ: z,
-    camera,
+    camera: view.camera,
     viewportWidth: renderer.domElement.clientWidth,
     viewportHeight: renderer.domElement.clientHeight,
     settings,
@@ -2739,17 +2522,17 @@ function frameBox(box) {
 
   const center = box.getCenter(new THREE.Vector3());
   const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
-  const direction = camera.position.clone().sub(controls.target).normalize();
+  const direction = view.camera.position.clone().sub(controls.target).normalize();
   const distance = Math.max(radius * 3, 4);
 
-  if (camera.isOrthographicCamera) {
-    const H = camera.top - camera.bottom;
-    const aspect = (camera.right - camera.left) / H;
+  if (view.camera.isOrthographicCamera) {
+    const H = view.camera.top - view.camera.bottom;
+    const aspect = (view.camera.right - view.camera.left) / H;
     const pad = 1.2;
     const z = (Math.min(1, aspect) * H) / (2 * Math.max(radius, 0.001) * pad);
-    flyTo(center.clone().addScaledVector(direction, distance), center, 380, z);
+    cameraView.flyTo(center.clone().addScaledVector(direction, distance), center, 380, z);
   } else {
-    flyTo(center.clone().addScaledVector(direction, distance), center);
+    cameraView.flyTo(center.clone().addScaledVector(direction, distance), center);
   }
 }
 
@@ -2974,7 +2757,7 @@ function updateFrameFromSelection() {
   const showArrows = rotationArrowsVisible(selected);
   updateResizeFrame(resizeFrame, {
     box,
-    camera,
+    camera: view.camera,
     viewportHeight: renderer.domElement.clientHeight,
     // A single selected line uses its two endpoint handles instead of the
     // generic bounding-box handles.
@@ -2985,7 +2768,7 @@ function updateFrameFromSelection() {
     updateLineHandles(lineHandles, {
       start: endpoints.start,
       end: endpoints.end,
-      camera,
+      camera: view.camera,
       viewportHeight: renderer.domElement.clientHeight,
       visible: true,
     });
@@ -2994,7 +2777,7 @@ function updateFrameFromSelection() {
   }
   updateRotationHandles(rotationHandles, {
     box,
-    camera,
+    camera: view.camera,
     viewportHeight: renderer.domElement.clientHeight,
     visible: showArrows,
     turn: selectionTurn("turnY"),
@@ -3028,15 +2811,15 @@ function showHandleRuler(id, box) {
   const y = box.min.y + 0.02;
   const fmt = (v) => formatLength(v, settings) + getUnit(settings);
   const centre = box.getCenter(new THREE.Vector3());
-  const view = {
-    camera,
+  const viewSpec = {
+    camera: view.camera,
     viewportWidth: renderer.domElement.clientWidth,
     viewportHeight: renderer.domElement.clientHeight,
     centre,
   };
   if (id === "top") {
     showResizeMeasures(resizeFrame, {
-      ...view,
+      ...viewSpec,
       measures: [
         {
           text: fmt(box.max.y - box.min.y),
@@ -3066,7 +2849,7 @@ function showHandleRuler(id, box) {
           to: new THREE.Vector3(midX, y, box.max.z),
           level: true,
         };
-    showResizeMeasures(resizeFrame, { ...view, measures: [spec] });
+    showResizeMeasures(resizeFrame, { ...viewSpec, measures: [spec] });
     return;
   }
   const point = cornerPoints(box)[id];
@@ -3075,7 +2858,7 @@ function showHandleRuler(id, box) {
   const oppositeZ = id === "nw" || id === "ne" ? box.max.z : box.min.z;
   // One chip per edge line; sizes and gaps are in screen pixels, not world units.
   showResizeMeasures(resizeFrame, {
-    ...view,
+    ...viewSpec,
     measures: [
       {
         text: fmt(box.max.x - box.min.x),
@@ -3130,7 +2913,7 @@ function dragPointFor(raycaster, box, id) {
   const plane = new THREE.Plane();
   if (id === "top") {
     const normal = new THREE.Vector3();
-    camera.getWorldDirection(normal);
+    view.camera.getWorldDirection(normal);
     normal.y = 0;
     if (normal.lengthSq() < 1e-6) normal.set(0, 0, 1);
     normal.normalize();
@@ -3154,8 +2937,8 @@ function rotationPoint(raycaster, centre, axis) {
 // World units per screen pixel at a world point (same maths the frame uses).
 function pixelsToWorld(point) {
   const vh = renderer.domElement.clientHeight;
-  if (camera.isOrthographicCamera) return ((camera.top - camera.bottom) / camera.zoom) / vh;
-  return (2 * camera.position.distanceTo(point) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / vh;
+  if (view.camera.isOrthographicCamera) return ((view.camera.top - view.camera.bottom) / view.camera.zoom) / vh;
+  return (2 * view.camera.position.distanceTo(point) * Math.tan(THREE.MathUtils.degToRad(view.camera.fov) / 2)) / vh;
 }
 
 // Live angle: the tilt delta while tilting, otherwise how far the object has
@@ -3168,7 +2951,7 @@ function showRotationReadout(box) {
   const degrees = Math.abs(exact % 1) < 0.05 ? String(Math.round(exact)) : exact.toFixed(1);
   const centre = box.getCenter(new THREE.Vector3());
   // Bottom of the object, on the side facing the viewer, just past the red tick.
-  const outward = camera.getWorldDirection(new THREE.Vector3());
+  const outward = view.camera.getWorldDirection(new THREE.Vector3());
   outward.y = 0;
   if (outward.lengthSq() < 1e-6) outward.set(0, 0, 1);
   outward.normalize().negate();
@@ -3176,7 +2959,7 @@ function showRotationReadout(box) {
   const base = new THREE.Vector3(centre.x, box.min.y, centre.z).addScaledVector(outward, reach + 60 * pixelsToWorld(centre));
   const along = new THREE.Vector3(-outward.z, 0, outward.x).multiplyScalar(0.4);
   showRotationChip(resizeFrame, {
-    camera,
+    camera: view.camera,
     viewportWidth: renderer.domElement.clientWidth,
     viewportHeight: renderer.domElement.clientHeight,
     centre,
@@ -3692,7 +3475,7 @@ function updateMoveRuler(object) {
   // Distance chip, offset to the side + up so it doesn't crowd the object.
   const chip = mid.clone().addScaledVector(tickDir, 0.9).addScaledVector(UP, 0.4);
   rulerSprite.position.copy(chip);
-  setChipSize(CHIP_PX_H * worldPerPixel(camera, camera.position.distanceTo(chip), renderer.domElement.clientHeight));
+  setChipSize(CHIP_PX_H * worldPerPixel(view.camera, view.camera.position.distanceTo(chip), renderer.domElement.clientHeight));
 
   drawRulerText(formatLength(len, settings) + ' ' + getUnit(settings));
   rulerGroup.visible = true;
@@ -3746,7 +3529,7 @@ function updateRotateRuler(object) {
   const midDir = new THREE.Vector3().copy(ref).applyAxisAngle(axis, angle / 2);
   const chip = center.clone().addScaledVector(midDir, radius + 0.9).addScaledVector(UP, 0.4);
   rulerSprite.position.copy(chip);
-  setChipSize(CHIP_PX_H * worldPerPixel(camera, camera.position.distanceTo(chip), renderer.domElement.clientHeight));
+  setChipSize(CHIP_PX_H * worldPerPixel(view.camera, view.camera.position.distanceTo(chip), renderer.domElement.clientHeight));
 
   drawRulerText(THREE.MathUtils.radToDeg(angle).toFixed(2) + '\u00b0');
   rulerGroup.visible = true;
@@ -3797,7 +3580,7 @@ function updateScaleRuler(object) {
   const center = current.getCenter(new THREE.Vector3());
   const chip = center.clone().add(new THREE.Vector3((current.max.x - current.min.x) / 2 + 0.9, 0, 0));
   rulerSprite.position.copy(chip);
-  setChipSize(CHIP_PX_H * worldPerPixel(camera, camera.position.distanceTo(chip), renderer.domElement.clientHeight));
+  setChipSize(CHIP_PX_H * worldPerPixel(view.camera, view.camera.position.distanceTo(chip), renderer.domElement.clientHeight));
 
   drawRulerText(text);
   rulerGroup.visible = true;
@@ -3897,23 +3680,7 @@ function applySettings(s) {
   const maxGrid = Math.max(s.gridWidth, s.gridLength);
   scene.fog.near = maxGrid;
   scene.fog.far = maxGrid * 3.5;
-  perspectiveCamera.far = Math.min(2000, Math.max(300, maxGrid * 8));
-  perspectiveCamera.updateProjectionMatrix();
-  if (orthoCamera) {
-    orthoCamera.far = perspectiveCamera.far;
-    orthoCamera.updateProjectionMatrix();
-  }
-  controls.minDistance = Math.max(1, maxGrid * 0.01);
-  controls.maxDistance = Math.max(80, Math.hypot(s.gridWidth, s.gridLength) * 1.4);
-
-  computeHomeView(s);
-  if (homeApplied === false) {
-    homeApplied = true;
-    camera.position.copy(homeView.position);
-    controls.target.copy(homeView.target);
-    camera.lookAt(homeView.target);
-    controls.update();
-  }
+  cameraView.applySettings(s);
 
   // Grid labels lie flat near the corners and scale with the grid.
   const labelColor = gridLabelColor(s.background);
@@ -3973,7 +3740,7 @@ function syncMenuContext() {
     canUngroup: ready && selected.some((object) => object.isGroup) && !lockedSelection(),
     canToggleHole: ready && selected.length > 0 && !lockedSelection(),
     canDrop: ready && selected.length > 0 && !lockedSelection(),
-    isOrtho,
+    isOrtho: view.isOrtho,
     rulerVisible: ruler.visible,
   });
 }
@@ -4065,10 +3832,10 @@ async function openProject(id) {
   if (!id) return false;
   // Coming from the launcher: start from the 3D perspective home view so a new
   // or reopened panel always tilts up into the flat 2D plan view.
-  if (document.body.classList.contains("home-open")) resetToHomePerspective();
+  if (document.body.classList.contains("home-open")) cameraView.resetToHomePerspective();
   if (!(await loadProjectIntoState(id))) return false;
   const panel = findMainPanel() || state.shapes[0];
-  if (panel) enterPanelPlanView(panel);
+  if (panel) cameraView.enterPanelPlanView(panel);
   home.hide();
   syncMenuContext();
   return true;
@@ -4094,7 +3861,7 @@ async function createNewPanel() {
     commitProjectName();
     flushSave();
   }
-  resetToHomePerspective();
+  cameraView.resetToHomePerspective();
   const entry = createProject();
   // Ask for the panel base size over the empty 3D scene.
   if (await openProject(entry.id)) panelDialog.open();
@@ -4114,7 +3881,7 @@ async function createPanelFromTemplate(template) {
     { w: template.w, h: template.h, d: template.d },
     { mainPanel: true }
   );
-  enterPanelPlanView(panel);
+  cameraView.enterPanelPlanView(panel);
 }
 
 // Trim the draft name; an empty field keeps the last saved name so a stray
@@ -4244,7 +4011,7 @@ const panelDialog = createPanelDialog({
     const { mainPanel = true, rack = false } = options;
     const panel = addShape(rack ? 'rackPanel' : 'box', params, { mainPanel });
     // Tilt up into the flat 2D plan view of the new panel.
-    enterPanelPlanView(panel);
+    cameraView.enterPanelPlanView(panel);
   },
 });
 
@@ -4295,17 +4062,17 @@ playIntro({ instant: skipIntro }).then((entranceDelayMs) => {
 
 function animate() {
   requestAnimationFrame(animate);
-  updateViewTween(performance.now());
+  cameraView.updateViewTween(performance.now());
   controls.update();
-  updateGridLod(gridGroup, camera, renderer.domElement.clientHeight);
+  updateGridLod(gridGroup, view.camera, renderer.domElement.clientHeight);
   updateFrameFromSelection();
   // Ruler plates keep a constant size on screen.
-  ruler.update(camera, renderer.domElement.clientHeight);
+  ruler.update(view.camera, renderer.domElement.clientHeight);
   // Keeps the placement ghost pinned under the pointer while the camera moves.
   if (placement) repositionPlacementGhost();
   // Keeps the fresh-shape outlines glued to their shapes and geometry.
   freshOutlines.sync();
-  viewCube.update();
-  renderer.render(scene, camera);
+  cameraView.viewCube.update();
+  renderer.render(scene, view.camera);
 }
 animate();
