@@ -1119,9 +1119,18 @@ export function initTooltips() {
         : el.closest("#toolbar") ? "toolbar"
         : el.closest("#inspector") ? "inspector" : null;
       if (!region) return;
+      if (el.id === "lock-toggle" || el.matches("#inspector [data-mode]")) return;
       if (el.disabled || el.getAttribute("aria-disabled") === "true") return;
       controls.push({ el, r, region });
     });
+    const toolRow = document.querySelector("#inspector .tool-row");
+    if (toolRow) {
+      const r = rectFor(toolRow);
+      const modes = Array.from(toolRow.querySelectorAll("[data-mode]"))
+        .map((b) => `${b.dataset.tip} ${b.dataset.key || ""}`.trim())
+        .join(" · ");
+      if (r && modes) controls.push({ el: toolRow, r, region: "inspector", label: modes });
+    }
     const regionRank = { toolbar: 0, zoom: 1, inspector: 2 };
     controls.sort((a, b) =>
       regionRank[a.region] - regionRank[b.region] || a.r.top - b.r.top || a.r.left - b.r.left
@@ -1139,6 +1148,24 @@ export function initTooltips() {
       return box;
     };
     const fits = (box) => !taken.some((t) => rectsOverlap(box, t));
+    const svgNS = "http://www.w3.org/2000/svg";
+    const leaders = document.createElementNS(svgNS, "svg");
+    leaders.setAttribute("class", "tip-leaders");
+    leaders.setAttribute("aria-hidden", "true");
+    leaders.innerHTML = `<defs><marker id="tip-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5 6.5 4 1 6.5Z"/></marker></defs>`;
+    tipLayer.appendChild(leaders);
+
+    const drawLeader = (spot, target, side) => {
+      const line = document.createElementNS(svgNS, "line");
+      line.setAttribute("x1", side === "up" ? spot.left + spot.w / 2 : spot.left + spot.w - 2);
+      line.setAttribute("y1", spot.top + spot.h / 2);
+      line.setAttribute("x2", side === "up" ? target.left + target.width / 2 : target.left - 3);
+      line.setAttribute("y2", side === "up" ? target.bottom + 2 : target.top + target.height / 2);
+      line.setAttribute("class", "tip-leader");
+      line.setAttribute("marker-end", "url(#tip-arrow)");
+      leaders.appendChild(line);
+    };
+
     const addChip = (el) => {
       const chip = document.createElement("span");
       chip.className = "tip-chip";
@@ -1156,23 +1183,22 @@ export function initTooltips() {
     if (zoomControls.length) {
       const row = document.getElementById("zoom-controls");
       const zr = row ? row.getBoundingClientRect() : zoomControls[0].r;
-      const rowEnd = Math.min(vw - margin, zr.right + 16);
-      let x = zr.left;
-      let y = zr.bottom + gap;
-      let rowH = 0;
-      zoomControls.forEach(({ el }) => {
+      zoomControls.forEach(({ el, r }) => {
         const { chip, w, h } = addChip(el);
-        if (x > zr.left && x + w > rowEnd) {
-          x = zr.left;
-          y += rowH + gap;
-          rowH = 0;
+        const x = r.left + r.width / 2 - w / 2;
+        let spot = null;
+        for (let lane = 0; lane < 8 && !spot; lane += 1) {
+          const candidate = clamp({ left: x, top: zr.bottom + gap + lane * 34, w, h });
+          if (fits(candidate)) spot = candidate;
         }
-        const spot = clamp({ left: x, top: y, w, h });
+        if (!spot) {
+          chip.remove();
+          return;
+        }
         chip.style.left = `${Math.round(spot.left)}px`;
         chip.style.top = `${Math.round(spot.top)}px`;
-        x = spot.left + w + gap;
-        rowH = Math.max(rowH, h);
         taken.push(spot);
+        drawLeader(spot, r, "up");
       });
     }
     controls.filter((c) => c.region === "toolbar").forEach(({ el, r }) => {
@@ -1190,19 +1216,20 @@ export function initTooltips() {
       chip.style.left = `${Math.round(spot.left)}px`;
       chip.style.top = `${Math.round(spot.top)}px`;
       taken.push(spot);
+      drawLeader(spot, r, "up");
     });
     const inspectorControls = controls.filter((c) => c.region === "inspector");
     if (inspectorControls.length) {
       const panel = inspectorControls[0].el.closest("#panel");
       const panelLeft = panel ? panel.getBoundingClientRect().left : vw - margin;
       const placed = [];
-      inspectorControls.forEach(({ el, r }) => {
-        const { chip, w, h } = addChip(el);
+      inspectorControls.forEach(({ el, r, label }) => {
+        const { chip, w, h } = addChip(label ? { dataset: { tip: label } } : el);
         const right = panelLeft - gap;
         let top = clamp({ left: right - w, top: r.top + r.height / 2 - h / 2, w, h }).top;
         const prev = placed[placed.length - 1];
         if (prev && top < prev.top + prev.h + gap) top = prev.top + prev.h + gap;
-        placed.push({ left: right - w, top, w, h, chip });
+        placed.push({ left: right - w, top, w, h, chip, r });
       });
       const last = placed[placed.length - 1];
       const overflow = last ? last.top + last.h + margin - vh : 0;
@@ -1214,6 +1241,7 @@ export function initTooltips() {
         spot.chip.style.left = `${Math.round(spot.left)}px`;
         spot.chip.style.top = `${Math.round(spot.top)}px`;
         taken.push({ left: spot.left, top: spot.top, w: spot.w, h: spot.h });
+        drawLeader(spot, spot.r, "right");
       });
     }
   }
