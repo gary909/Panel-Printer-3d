@@ -815,7 +815,7 @@ section:first-child {
 #tooltip {
   position: fixed;
   z-index: 100;
-  min-width: 132px;
+  width: max-content;
   min-height: 30px;
   max-width: 240px;
   padding: 7px 11px;
