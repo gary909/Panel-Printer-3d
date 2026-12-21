@@ -710,7 +710,7 @@ export function createUI({
     inspector.classList.remove("open", "appearing");
     inspector.classList.add("closing");
     clearTimeout(inspectorCloseTimer);
-    inspectorCloseTimer = setTimeout(finishInspectorClose, 560);
+    inspectorCloseTimer = setTimeout(finishInspectorClose, 420);
   }
 
   if (inspector && inspectorContent) {

@@ -2011,7 +2011,7 @@ section:first-child {
 #inspector.closing #inspector-empty {
   opacity: 1;
   visibility: visible;
-  transition: opacity 160ms ease 340ms, visibility 0s;
+  transition: opacity 140ms ease 200ms, visibility 0s;
 }
 
 .inspector-collapsible {
@@ -2027,7 +2027,7 @@ section:first-child {
 
 #inspector.closing .inspector-collapsible {
   height: 0;
-  transition: height 500ms cubic-bezier(0.4, 0, 1, 1);
+  transition: height 350ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 .inspector-collapsible-inner {
@@ -2129,7 +2129,7 @@ section:first-child {
 }
 
 #inspector.closing .inspector-collapsible-inner {
-  animation: inspector-content-out 500ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: inspector-content-out 350ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   pointer-events: none;
   will-change: opacity, transform;
 }
@@ -2143,7 +2143,7 @@ section:first-child {
 }
 
 #inspector.closing .lock-toggle:not([hidden]) {
-  animation: inspector-fade-out 500ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: inspector-fade-out 350ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 /* While placing a configurable shape, the inspector shows only its parameter
