@@ -21,17 +21,17 @@ import {
 } from './lighting.js';
 import { SHAPE_FACTORIES, SHAPE_DEFS, rebuildShapeGeometry, bakeScaleIntoParams } from './shapes.js';
 import { booleanOperation, combineGroupToMesh, evaluateGeometries } from './booleans.js';
-import { createResizeFrame, updateResizeFrame, pickResizeHandle, setHoveredResizeHandle, setResizeFrameInk, showResizeMeasures, hideResizeMeasures, showRotationChip, hideRotationChip } from './resizeFrame.js';
-import { cornerPoints, cornerTarget, heightTarget, applyCornerScale, applyHeightScale, resetSnapshots, EDGE_HANDLES, edgeTarget } from './selectionResize.js';
+import { createResizeFrame, setResizeFrameInk } from './resizeFrame.js';
+import { applyCornerScale, applyHeightScale, resetSnapshots } from './selectionResize.js';
 import { createSelectionBounds } from './selectionBounds.js';
+import { createSelectionFrame, FRAME_MIN_SIZE } from './selectionFrame.js';
 import { createCameraView } from './cameraView.js';
-import { createRotationHandles, updateRotationHandles, pickRotationHandle, setHoveredRotationHandle, setRotationHandlesInk } from './rotationHandles.js';
-import { createLineHandles, updateLineHandles, pickLineHandle, setHoveredLineHandle, setLineHandlesInk, updateLineStart, hideLineStart } from './lineHandles.js';
+import { createRotationHandles, setRotationHandlesInk } from './rotationHandles.js';
+import { createLineHandles, setLineHandlesInk, updateLineStart, hideLineStart } from './lineHandles.js';
 import { createRuler } from './ruler.js';
 import { createPlacementGuide } from './placementGuide.js';
 import { createFreshOutlines, writeFreshStencil } from './freshOutline.js';
 import { findAddItem } from './addCatalog.js';
-import { yawAngle, snapAngle, applyRotation, restoreRotations } from './selectionRotate.js';
 import { createInteraction } from './interaction.js';
 import { createUI } from './ui.js';
 import { createSettingsPanel } from './settingsPanel.js';
@@ -65,6 +65,12 @@ const { ground, gridGroup } = createGround(scene);
 // handles and stay visible whatever the gizmo is doing.
 let gizmoMode = "translate";
 let gizmoVisible = false;
+// Rotation snapping for the gizmo and the on-object arrows: free by default,
+// 15deg steps while Shift is held. The tilt/roll arrows map pointer travel to
+// degrees at these rates.
+const ROTATION_SNAP_DEG = 15;
+const PITCH_DEG_PER_PX = 0.75;
+const ROLL_DEG_PER_PX = 0.75;
 applyEnvironment(renderer, scene);
 
 // Tinkercad-style resize frame drawn around the current selection.
@@ -630,6 +636,45 @@ const ui = createUI({
 // Nothing lit at start: the object's own squares and arrows are the default UI.
 ui.setGizmoState({ mode: gizmoMode, visible: gizmoVisible });
 
+const selectionFrame = createSelectionFrame({
+  state,
+  settings,
+  view,
+  renderer,
+  resizeFrame,
+  rotationHandles,
+  lineHandles,
+  history,
+  getSelectionBounds,
+  isSelectionLocked: lockedSelection,
+  isGizmoVisible: () => gizmoVisible === true,
+  getGizmoMode: () => gizmoMode,
+  isShiftHeld: () => shiftHeld,
+  getSelectedLine: selectedLineMarking,
+  getLineEndpoints: lineEndpoints,
+  isLineHandle,
+  constrainLineEndpoint,
+  lineYawFromDelta,
+  horizontalPoint,
+  minLineLength: MIN_LINE_LENGTH,
+  rotationSnapDeg: ROTATION_SNAP_DEG,
+  pitchDegPerPixel: PITCH_DEG_PER_PX,
+  rollDegPerPixel: ROLL_DEG_PER_PX,
+  updateLineHint,
+  updateRotateHint,
+  setRotateDragActive: (active) => {
+    rotateDragActive = active;
+  },
+  detachGizmo: () => transformControls.detach(),
+  syncGizmo,
+  updateMeasure,
+  refresh: () => ui.refresh(),
+  scheduleSave: () => projects.scheduleSave(),
+  updateHistoryUI,
+  getPlacement: () => placement,
+  updateLineDrawStart,
+});
+
 const interaction = createInteraction({
   renderer,
   camera: view.camera,
@@ -660,16 +705,11 @@ const interaction = createInteraction({
   onCopy: copySelected,
   onPaste: pasteClipboard,
   onDrop: dropSelection,
-  pickFrameHandle: (raycaster) => {
-    const lineHandle = pickLineHandle(lineHandles, raycaster);
-    if (lineHandle) return lineHandle;
-    if (selectionFrameVisible() === false) return null;
-    return pickResizeHandle(resizeFrame, raycaster) ?? pickRotationHandle(rotationHandles, raycaster);
-  },
-  onFrameHover: frameHandleHover,
-  onFrameDragStart: frameDragStart,
-  onFrameDragMove: frameDragMove,
-  onFrameDragEnd: frameDragEnd,
+  pickFrameHandle: selectionFrame.pickHandle,
+  onFrameHover: selectionFrame.handleHover,
+  onFrameDragStart: selectionFrame.dragStart,
+  onFrameDragMove: selectionFrame.dragMove,
+  onFrameDragEnd: selectionFrame.dragEnd,
   onBodyDragStart: beginBodyDrag,
   onBodyDragMove: moveBodyDrag,
   onBodyDragEnd: endBodyDrag,
@@ -1066,8 +1106,6 @@ function panelTopLift() {
 const MIN_LINE_LENGTH = 0.5;
 const LINE_SNAP_DEG = 15;
 const LINE_SNAP_RAD = THREE.MathUtils.degToRad(LINE_SNAP_DEG);
-let lineDrag = null;
-
 function isLineHandle(id) {
   return id === 'line-start' || id === 'line-end';
 }
@@ -1650,7 +1688,7 @@ function updateLineHint() {
   if (!lineHint) return;
   let mode = null;
   if (placement && placement.lineDraw) mode = placement.lineDraw.start ? 'finish' : 'start';
-  else if (lineDrag) mode = 'drag';
+  else if (selectionFrame.isLineDragging()) mode = 'drag';
   lineHint.classList.toggle('show', mode !== null);
   if (mode !== null && lineHint.dataset.mode !== mode) {
     lineHint.dataset.mode = mode;
@@ -1678,7 +1716,7 @@ function syncGizmo() {
 }
 
 function onSetMode(mode) {
-  if (frameDrag || transformControls.dragging) return; // never switch mid-drag
+  if (selectionFrame.isDragging() || transformControls.dragging) return; // never switch mid-drag
   // Same button twice hides the gizmo; any other button switches its function on.
   if (gizmoVisible && gizmoMode === mode) {
     gizmoVisible = false;
@@ -1692,11 +1730,7 @@ function onSetMode(mode) {
 }
 
 // Rotation snapping for the gizmo: free by default, 15deg steps while Shift is held.
-// The on-object arrows read `shiftHeld` directly in frameDragMove.
-const ROTATION_SNAP_DEG = 15;
-const PITCH_DEG_PER_PX = 0.75; // vertical drag of the tilt arrow
-const ROLL_DEG_PER_PX = 0.75; // horizontal drag of the roll arrow
-
+// The on-object arrows read `shiftHeld` directly in the selection-frame controller.
 function updateRotationSnap() {
   const snapping = shiftHeld && transformControls.mode === 'rotate';
   transformControls.setRotationSnap(snapping ? THREE.MathUtils.degToRad(ROTATION_SNAP_DEG) : null);
@@ -2661,7 +2695,7 @@ function onTransformField(axis, valueMm, committed) {
       const sz = target / Math.max(1e-4, box.max.z - box.min.z);
       applyCornerScale(gesture.entries, new THREE.Vector3(box.min.x, box.min.y, box.min.z), 1, sz);
     }
-    snapBasesToPlane(gesture.entries);
+    selectionFrame.snapBasesToPlane(gesture.entries);
   } else {
     const delta = valueMm - gesture.origin[axis];
     gesture.entries.forEach(({ object, position }) => {
@@ -2703,7 +2737,7 @@ function commitTransformGesture() {
   }));
   const changed = before.some((entry, i) => entry.position.equals(after[i].position) === false || entry.scale.equals(after[i].scale) === false);
   if (changed) {
-    history.push({ undo: () => restoreFrameStates(before), redo: () => restoreFrameStates(after) });
+    history.push({ undo: () => selectionFrame.restoreFrameStates(before), redo: () => selectionFrame.restoreFrameStates(after) });
     updateHistoryUI();
   }
   syncGizmo();
@@ -2712,560 +2746,6 @@ function commitTransformGesture() {
   clearMoveCoordinateGuide();
   projects.scheduleSave();
 }
-
-// ---- resize frame -----------------------------------------------------------
-
-const FRAME_MIN_SIZE = 1;
-const RULER_OUTSET_PX = 16; // corner dimension lines sit this far outside the outline
-let frameDrag = null;
-let activeHandle = null;
-let rotationExpandedAxis = null; // "yaw" or "tilt" while that arrow is in use
-let arrowsShown = false; // last frame's arrow visibility, for clearing hover ink
-
-function selectionFrameVisible() {
-  return state.selected.length > 0 && lockedSelection() === false;
-}
-
-// The curved rotate arrows sit right where the move and scale gizmos want to put
-// their arms, so they step aside while either is lit and come back when it is
-// dismissed.
-function rotationArrowsVisible(selected) {
-  const gizmoInTheWay = gizmoVisible === true && (gizmoMode === "translate" || gizmoMode === "scale");
-  return selected && !gizmoInTheWay;
-}
-
-// How far the selection has turned from its original orientation about one axis
-// ("turnY" yaw, "turnX" tilt, "turnZ" roll), plus the in-progress drag so the
-// ticks follow the pointer live.
-function selectionTurn(key = "turnY") {
-  const object = state.selected[0];
-  if (!object) return 0;
-  const base = object.userData[key] || 0;
-  const drag = frameDrag && frameDrag.rotate && frameDrag.rotate.key === key ? frameDrag.rotate.delta || 0 : 0;
-  return base + drag;
-}
-
-// The userData slot that records a rotate handle's running angle.
-function rotationKeyForHandle(id) {
-  if (id === "rotX") return "turnX";
-  if (id === "rotZ") return "turnZ";
-  return "turnY";
-}
-
-function updateFrameFromSelection() {
-  // Freeze the frame while a rotation drag runs: the world AABB grows as the
-  // selection turns, which would make the handles slide under the pointer.
-  const box = frameDrag && frameDrag.rotate ? frameDrag.box : state.selected.length ? getSelectionBounds() : null;
-  const selected = selectionFrameVisible();
-  const line = selected ? selectedLineMarking() : null;
-  const showArrows = rotationArrowsVisible(selected);
-  updateResizeFrame(resizeFrame, {
-    box,
-    camera: view.camera,
-    viewportHeight: renderer.domElement.clientHeight,
-    // A single selected line uses its two endpoint handles instead of the
-    // generic bounding-box handles.
-    visible: selected && !line,
-  });
-  if (line) {
-    const endpoints = lineEndpoints(line);
-    updateLineHandles(lineHandles, {
-      start: endpoints.start,
-      end: endpoints.end,
-      camera: view.camera,
-      viewportHeight: renderer.domElement.clientHeight,
-      visible: true,
-    });
-  } else {
-    updateLineHandles(lineHandles, { visible: false });
-  }
-  updateRotationHandles(rotationHandles, {
-    box,
-    camera: view.camera,
-    viewportHeight: renderer.domElement.clientHeight,
-    visible: showArrows,
-    turn: selectionTurn("turnY"),
-    tilt: selectionTurn("turnX"),
-    roll: selectionTurn("turnZ"),
-    expandedAxis: rotationExpandedAxis,
-  });
-  // A hidden arrow must not keep its hover tint, or it would light up again the
-  // moment it returns.
-  if (arrowsShown && showArrows === false) setHoveredRotationHandle(rotationHandles, null);
-  arrowsShown = showArrows;
-  if (activeHandle && !isLineHandle(activeHandle) && box && selected) showHandleRuler(activeHandle, box);
-  // Keep the draw-start marker in step while the pointer moves.
-  if (placement && placement.lineDraw && placement.lineDraw.start && placement.inside) {
-    updateLineDrawStart(placement.lineDraw.start, placement.baseY || 0);
-  }
-  // Always keep the angle chip live while a rotation drag is running.
-  if (frameDrag && frameDrag.rotate) showRotationReadout(frameDrag.box);
-  // Placement owns the cursor while active; otherwise clearing the selection
-  // hands it back to normal hover picking.
-  if (placement) renderer.domElement.style.cursor = "crosshair";
-  else if (selected === false) renderer.domElement.style.cursor = "";
-}
-
-function showHandleRuler(id, box) {
-  if (isRotateHandle(id)) {
-    showRotationReadout(box);
-    return;
-  }
-  if (!(frameDrag && frameDrag.rotate)) hideRotationChip(resizeFrame);
-  const y = box.min.y + 0.02;
-  const fmt = (v) => formatLength(v, settings) + getUnit(settings);
-  const centre = box.getCenter(new THREE.Vector3());
-  const viewSpec = {
-    camera: view.camera,
-    viewportWidth: renderer.domElement.clientWidth,
-    viewportHeight: renderer.domElement.clientHeight,
-    centre,
-  };
-  if (id === "top") {
-    showResizeMeasures(resizeFrame, {
-      ...viewSpec,
-      measures: [
-        {
-          text: fmt(box.max.y - box.min.y),
-          from: new THREE.Vector3(centre.x, box.min.y, centre.z),
-          to: new THREE.Vector3(centre.x, box.max.y, centre.z),
-          gapAxis: "width",
-        },
-      ],
-    });
-    return;
-  }
-  if (EDGE_HANDLES.includes(id)) {
-    // Single-axis handle: show only the dimension being changed, measured along
-    // that axis through the middle of the footprint.
-    const midX = (box.min.x + box.max.x) / 2;
-    const midZ = (box.min.z + box.max.z) / 2;
-    const isWidth = id === "e" || id === "w";
-    const spec = isWidth
-      ? {
-          text: fmt(box.max.x - box.min.x),
-          from: new THREE.Vector3(box.min.x, y, midZ),
-          to: new THREE.Vector3(box.max.x, y, midZ),
-        }
-      : {
-          text: fmt(box.max.z - box.min.z),
-          from: new THREE.Vector3(midX, y, box.min.z),
-          to: new THREE.Vector3(midX, y, box.max.z),
-          level: true,
-        };
-    showResizeMeasures(resizeFrame, { ...viewSpec, measures: [spec] });
-    return;
-  }
-  const point = cornerPoints(box)[id];
-  if (!point) return;
-  const oppositeX = id === "nw" || id === "sw" ? box.max.x : box.min.x;
-  const oppositeZ = id === "nw" || id === "ne" ? box.max.z : box.min.z;
-  // One chip per edge line; sizes and gaps are in screen pixels, not world units.
-  showResizeMeasures(resizeFrame, {
-    ...viewSpec,
-    measures: [
-      {
-        text: fmt(box.max.x - box.min.x),
-        from: new THREE.Vector3(point.x, y, point.z),
-        to: new THREE.Vector3(oppositeX, y, point.z),
-        outsetPx: RULER_OUTSET_PX,
-      },
-      {
-        text: fmt(box.max.z - box.min.z),
-        from: new THREE.Vector3(point.x, y, point.z),
-        to: new THREE.Vector3(point.x, y, oppositeZ),
-        level: true,
-        outsetPx: RULER_OUTSET_PX,
-      },
-    ],
-  });
-}
-
-function frameHandleHover(id) {
-  if (isLineHandle(id)) {
-    activeHandle = id;
-    setHoveredLineHandle(lineHandles, id);
-    setHoveredResizeHandle(resizeFrame, null);
-    setHoveredRotationHandle(rotationHandles, null);
-    hideResizeMeasures(resizeFrame);
-    renderer.domElement.style.cursor = "grab";
-    return;
-  }
-  setHoveredLineHandle(lineHandles, null);
-  activeHandle = id;
-  setHoveredResizeHandle(resizeFrame, id);
-  setHoveredRotationHandle(rotationHandles, id);
-  if (id && selectionFrameVisible()) {
-    const cursor = id === "rotZ"
-      ? "ew-resize"
-      : isRotateHandle(id)
-        ? "grab"
-        : id === "top" || id === "n" || id === "s"
-          ? "ns-resize"
-          : id === "e" || id === "w"
-            ? "ew-resize"
-            : "nwse-resize";
-    renderer.domElement.style.cursor = cursor;
-    showHandleRuler(id, getSelectionBounds());
-  } else {
-    renderer.domElement.style.cursor = "";
-    hideResizeMeasures(resizeFrame);
-  }
-}
-
-function dragPointFor(raycaster, box, id) {
-  const plane = new THREE.Plane();
-  if (id === "top") {
-    const normal = new THREE.Vector3();
-    view.camera.getWorldDirection(normal);
-    normal.y = 0;
-    if (normal.lengthSq() < 1e-6) normal.set(0, 0, 1);
-    normal.normalize();
-    plane.setFromNormalAndCoplanarPoint(normal, box.getCenter(new THREE.Vector3()));
-  } else {
-    plane.set(new THREE.Vector3(0, 1, 0), -box.min.y);
-  }
-  return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
-}
-
-function isRotateHandle(id) {
-  return id === "rotY" || id === "rotX" || id === "rotZ";
-}
-
-function rotationPoint(raycaster, centre, axis) {
-  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(axis, centre);
-  return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
-}
-
-// Live angle readout during a rotation drag, drawn with the same chip style.
-// World units per screen pixel at a world point (same maths the frame uses).
-function pixelsToWorld(point) {
-  const vh = renderer.domElement.clientHeight;
-  if (view.camera.isOrthographicCamera) return ((view.camera.top - view.camera.bottom) / view.camera.zoom) / vh;
-  return (2 * view.camera.position.distanceTo(point) * Math.tan(THREE.MathUtils.degToRad(view.camera.fov) / 2)) / vh;
-}
-
-// Live angle: the tilt delta while tilting, otherwise how far the object has
-// turned from its original orientation. Drawn in its own chip.
-function showRotationReadout(box) {
-  const drag = frameDrag && frameDrag.rotate ? frameDrag.rotate : null;
-  const radians = selectionTurn(drag ? drag.key : rotationKeyForHandle(activeHandle));
-  // One decimal of precision, trimmed for whole (e.g. Shift-snapped) values.
-  const exact = THREE.MathUtils.radToDeg(radians);
-  const degrees = Math.abs(exact % 1) < 0.05 ? String(Math.round(exact)) : exact.toFixed(1);
-  const centre = box.getCenter(new THREE.Vector3());
-  // Bottom of the object, on the side facing the viewer, just past the red tick.
-  const outward = view.camera.getWorldDirection(new THREE.Vector3());
-  outward.y = 0;
-  if (outward.lengthSq() < 1e-6) outward.set(0, 0, 1);
-  outward.normalize().negate();
-  const reach = Math.abs(outward.x) * ((box.max.x - box.min.x) / 2) + Math.abs(outward.z) * ((box.max.z - box.min.z) / 2);
-  const base = new THREE.Vector3(centre.x, box.min.y, centre.z).addScaledVector(outward, reach + 60 * pixelsToWorld(centre));
-  const along = new THREE.Vector3(-outward.z, 0, outward.x).multiplyScalar(0.4);
-  showRotationChip(resizeFrame, {
-    camera: view.camera,
-    viewportWidth: renderer.domElement.clientWidth,
-    viewportHeight: renderer.domElement.clientHeight,
-    centre,
-    text: (degrees > 0 ? "+" : "") + degrees + "\u00b0",
-    from: base.clone().sub(along),
-    to: base.clone().add(along),
-  });
-}
-function restoreRotateStates(states) {
-  restoreRotations(states);
-  syncGizmo();
-  ui.refresh();
-  updateMeasure();
-  projects.scheduleSave();
-}
-
-const LINE_Y_AXIS = new THREE.Vector3(0, 1, 0);
-
-function lineSnapshot(mesh) {
-  return {
-    position: mesh.position.clone(),
-    quaternion: mesh.quaternion.clone(),
-    scale: mesh.scale.clone(),
-    params: { ...mesh.userData.params },
-  };
-}
-
-function restoreLineEndpointState(mesh, state) {
-  if (state.params && mesh.userData.params) {
-    mesh.userData.params = { ...state.params };
-    rebuildShapeGeometry(mesh, mesh.userData.params);
-  }
-  mesh.position.copy(state.position);
-  mesh.quaternion.copy(state.quaternion);
-  mesh.scale.copy(state.scale);
-  ui.refresh();
-  updateMeasure();
-  projects.scheduleSave();
-}
-
-function startLineEndpointDrag(id, raycaster) {
-  const mesh = selectedLineMarking();
-  if (!mesh || mesh.userData.locked === true) return;
-  const endpoints = lineEndpoints(mesh);
-  const fixed = (id === 'line-start' ? endpoints.end : endpoints.start).clone();
-  lineDrag = {
-    id,
-    object: mesh,
-    fixed,
-    baseY: mesh.position.y,
-    scaleX: Math.abs(mesh.scale.x) || 1,
-    before: lineSnapshot(mesh),
-  };
-  activeHandle = id;
-  updateLineHint();
-  hideResizeMeasures(resizeFrame);
-}
-
-function moveLineEndpointDrag(raycaster, event) {
-  if (!lineDrag) return;
-  const { object, fixed, baseY, scaleX, id } = lineDrag;
-  const point = horizontalPoint(raycaster, baseY);
-  if (!point) return;
-  const shift = shiftHeld || (event && event.shiftKey === true);
-  const end = constrainLineEndpoint(
-    { x: fixed.x, z: fixed.z },
-    { x: point.x, z: point.z },
-    { shift, step: state.snap }
-  );
-  if (!end || end.length < MIN_LINE_LENGTH) return;
-  const dx = end.x - fixed.x;
-  const dz = end.z - fixed.z;
-  // Dragging the local -X end means local +X points from the moving end back
-  // toward the fixed end.
-  const dirX = id === 'line-end' ? dx : -dx;
-  const dirZ = id === 'line-end' ? dz : -dz;
-  const yaw = lineYawFromDelta(dirX, dirZ);
-  const worldLength = Math.hypot(dx, dz);
-  object.position.set((fixed.x + end.x) / 2, baseY, (fixed.z + end.z) / 2);
-  object.quaternion.setFromAxisAngle(LINE_Y_AXIS, yaw);
-  rebuildShapeGeometry(object, {
-    ...object.userData.params,
-    length: Math.max(MIN_LINE_LENGTH, worldLength / scaleX),
-  });
-  ui.refresh();
-  updateMeasure();
-}
-
-function endLineEndpointDrag() {
-  if (!lineDrag) return;
-  const { object, before } = lineDrag;
-  lineDrag = null;
-  activeHandle = null;
-  updateLineHint();
-  const after = lineSnapshot(object);
-  const changed =
-    before.position.equals(after.position) === false ||
-    before.quaternion.equals(after.quaternion) === false ||
-    before.params.length !== after.params.length;
-  if (changed) {
-    history.push({
-      undo: () => restoreLineEndpointState(object, before),
-      redo: () => restoreLineEndpointState(object, after),
-    });
-    updateHistoryUI();
-  }
-  setHoveredLineHandle(lineHandles, null);
-  ui.refresh();
-  updateMeasure();
-  projects.scheduleSave();
-}
-
-function frameDragStart(id, raycaster, event) {
-  if (isLineHandle(id)) {
-    startLineEndpointDrag(id, raycaster);
-    return;
-  }
-  if (selectionFrameVisible() === false) return;
-  activeHandle = id;
-  const box = getSelectionBounds().clone();
-  frameDrag = {
-    id,
-    box,
-    snapshots: state.selected.map((object) => ({
-      object,
-      position: object.position.clone(),
-      scale: object.scale.clone(),
-      params: object.userData.params ? { ...object.userData.params } : null,
-      baseY: new THREE.Box3().setFromObject(object).min.y,
-    })),
-  };
-  if (isRotateHandle(id)) {
-    rotationExpandedAxis = id === "rotY" ? "yaw" : id === "rotX" ? "tilt" : "roll";
-    const centre = box.getCenter(new THREE.Vector3());
-    const axis = id === "rotY" ? new THREE.Vector3(0, 1, 0) : id === "rotX" ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
-    const point = raycaster && id === "rotY" ? rotationPoint(raycaster, centre, axis) : null;
-    frameDrag.rotate = {
-      centre,
-      axis,
-      key: rotationKeyForHandle(id),
-      delta: 0,
-      startAngle: point ? yawAngle(centre, point) : 0,
-      startY: event ? event.clientY : 0,
-      startX: event ? event.clientX : 0,
-      snapshots: state.selected.map((object) => ({ object, position: object.position.clone(), quaternion: object.quaternion.clone(), turnY: object.userData.turnY || 0, turnX: object.userData.turnX || 0, turnZ: object.userData.turnZ || 0 })),
-    };
-    // Fade the "hold Shift" tip up for as long as the arrow is held.
-    rotateDragActive = true;
-    updateRotateHint();
-  }
-  transformControls.detach();
-  showHandleRuler(id, box);
-}
-
-// Scaling a rotated object changes the height of its world bounding box, which can
-// push it through the bed. Lift such objects back so they keep their original base.
-function snapBasesToPlane(snapshots) {
-  const box = new THREE.Box3();
-  snapshots.forEach((snapshot) => {
-    if (snapshot.baseY < -1e-6) return;
-    box.setFromObject(snapshot.object);
-    if (box.min.y < snapshot.baseY - 1e-6) snapshot.object.position.y += snapshot.baseY - box.min.y;
-  });
-}
-
-function frameDragMove(raycaster, event) {
-  if (lineDrag) {
-    moveLineEndpointDrag(raycaster, event);
-    return;
-  }
-  if (frameDrag === null) return;
-  if (frameDrag.rotate) {
-    const { centre, axis, key, startAngle, startY, startX, snapshots: rotateSnapshots } = frameDrag.rotate;
-    let raw = 0;
-    if (key === "turnX") {
-      // Vertical drag tilts the selection: about PITCH_DEG_PER_PX degrees per pixel.
-      // Drag up (forwards) tips the object away from the viewer.
-      raw = ((event ? event.clientY : startY) - startY) * THREE.MathUtils.degToRad(PITCH_DEG_PER_PX);
-    } else if (key === "turnZ") {
-      // Horizontal drag leans the selection: dragging right tips the top towards
-      // +X, which is a negative turn about +Z.
-      raw = ((event ? event.clientX : startX) - startX) * THREE.MathUtils.degToRad(-ROLL_DEG_PER_PX);
-    } else {
-      const point = rotationPoint(raycaster, centre, axis);
-      if (!point) return;
-      raw = yawAngle(centre, point) - startAngle;
-    }
-    let delta = Math.atan2(Math.sin(raw), Math.cos(raw));
-    if (shiftHeld) delta = snapAngle(delta, THREE.MathUtils.degToRad(ROTATION_SNAP_DEG));
-    frameDrag.rotate.delta = delta;
-    applyRotation(rotateSnapshots, centre, axis, delta);
-    showRotationReadout(frameDrag.box);
-    updateMeasure();
-    return;
-  }
-  const { box, id, snapshots } = frameDrag;
-  const point = dragPointFor(raycaster, box, id);
-  if (!point) return;
-  if (id === "top") {
-    const target = heightTarget(box, point.y, state.snap, FRAME_MIN_SIZE);
-    const sy = Math.max(0.001, target.height / Math.max(1e-4, box.max.y - box.min.y));
-    applyHeightScale(snapshots, target.baseY, sy);
-  } else if (EDGE_HANDLES.includes(id)) {
-    const target = edgeTarget(box, id, point, state.snap, FRAME_MIN_SIZE);
-    if (id === "e" || id === "w") {
-      const sx = Math.max(0.001, target.width / Math.max(1e-4, box.max.x - box.min.x));
-      applyCornerScale(snapshots, new THREE.Vector3(target.anchorX, box.min.y, 0), sx, 1);
-    } else {
-      const sz = Math.max(0.001, target.depth / Math.max(1e-4, box.max.z - box.min.z));
-      applyCornerScale(snapshots, new THREE.Vector3(0, box.min.y, target.anchorZ), 1, sz);
-    }
-    snapBasesToPlane(snapshots);
-  } else {
-    const target = cornerTarget(box, id, point, state.snap, FRAME_MIN_SIZE);
-    const sx = Math.max(0.001, target.width / Math.max(1e-4, box.max.x - box.min.x));
-    const sz = Math.max(0.001, target.depth / Math.max(1e-4, box.max.z - box.min.z));
-    applyCornerScale(snapshots, new THREE.Vector3(target.anchorX, box.min.y, target.anchorZ), sx, sz);
-    snapBasesToPlane(snapshots);
-  }
-  showHandleRuler(id, getSelectionBounds());
-  updateMeasure();
-}
-
-function restoreFrameStates(states) {
-  states.forEach(({ object, position, scale, params }) => {
-    if (params && object.userData.params) {
-      object.userData.params = { ...params };
-      rebuildShapeGeometry(object, object.userData.params);
-    }
-    object.position.copy(position);
-    object.scale.copy(scale);
-  });
-  syncGizmo();
-  ui.refresh();
-  updateMeasure();
-  projects.scheduleSave();
-}
-
-function frameDragEnd() {
-  if (lineDrag) {
-    endLineEndpointDrag();
-    return;
-  }
-  if (frameDrag === null) return;
-  if (frameDrag.rotate) {
-    rotationExpandedAxis = null;
-    // Let the tip fade back down now the arrow has been released.
-    rotateDragActive = false;
-    updateRotateHint();
-    const { snapshots: rotateSnapshots, key, delta } = frameDrag.rotate;
-    if (delta) {
-      rotateSnapshots.forEach(({ object }) => {
-        const next = (object.userData[key] || 0) + delta;
-        object.userData[key] = Math.atan2(Math.sin(next), Math.cos(next));
-      });
-    }
-    const after = rotateSnapshots.map(({ object }) => ({ object, position: object.position.clone(), quaternion: object.quaternion.clone(), turnY: object.userData.turnY || 0, turnX: object.userData.turnX || 0, turnZ: object.userData.turnZ || 0 }));
-    const turned = rotateSnapshots.some((before, i) => before.position.equals(after[i].position) === false || before.quaternion.equals(after[i].quaternion) === false);
-    showRotationReadout(frameDrag.box);
-    frameDrag = null;
-    if (activeHandle === null) hideResizeMeasures(resizeFrame);
-    syncGizmo();
-    if (turned) {
-      history.push({ undo: () => restoreRotateStates(rotateSnapshots), redo: () => restoreRotateStates(after) });
-      updateHistoryUI();
-    }
-    ui.refresh();
-    updateMeasure();
-    projects.scheduleSave();
-    return;
-  }
-  const { snapshots } = frameDrag;
-  snapshots.forEach(({ object, position }) => {
-    const finalPosition = object.position.clone();
-    const baseBefore = new THREE.Box3().setFromObject(object).min.y;
-    // Bake against the pre-drag position so the lift baked into params matches the original,
-    // then restore the position the drag produced and pin the world base exactly.
-    object.position.copy(position);
-    if (object.userData.params && SHAPE_DEFS[object.userData.shapeType]) bakeScaleIntoParams(object);
-    object.position.copy(finalPosition);
-    const baseAfter = new THREE.Box3().setFromObject(object).min.y;
-    object.position.y += baseBefore - baseAfter;
-  });
-  const after = snapshots.map(({ object }) => ({
-    object,
-    position: object.position.clone(),
-    scale: object.scale.clone(),
-    params: object.userData.params ? { ...object.userData.params } : null,
-  }));
-  const changed = snapshots.some((before, i) => before.position.equals(after[i].position) === false || before.scale.equals(after[i].scale) === false);
-  frameDrag = null;
-  hideResizeMeasures(resizeFrame);
-  syncGizmo();
-  if (changed) {
-    history.push({ undo: () => restoreFrameStates(snapshots), redo: () => restoreFrameStates(after) });
-    updateHistoryUI();
-  }
-  ui.refresh();
-  updateMeasure();
-  projects.scheduleSave();
-}
-
 
 // ---- body drag: press a shape and slide it across the floor ------------------
 // Vertical movement is impossible by construction: only x/z are ever written.
@@ -3280,7 +2760,7 @@ function horizontalPoint(raycaster, y) {
 
 function beginBodyDrag(object, raycaster, event) {
   if (bodyDrag !== null) endBodyDrag(); // self-healing: never inherit a stale session
-  if (frameDrag !== null) return false;
+  if (selectionFrame.isDragging()) return false;
   if (event && event.shiftKey) return false; // Shift builds a selection instead
   if (transformControls.dragging || transformControls.axis) return false; // gizmo wins
   if (object.userData.locked === true) return false;
@@ -3300,9 +2780,7 @@ function beginBodyDrag(object, raycaster, event) {
     entries: state.selected.map((o) => ({ object: o, before: captureTransform(o) })),
   };
   gesture = { mode: "translate", startPos: bodyDrag.entries[0].before.position.clone() };
-  activeHandle = null;
-  hideResizeMeasures(resizeFrame);
-  hideRotationChip(resizeFrame);
+  selectionFrame.clearHoverState();
   return true;
 }
 
@@ -3824,7 +3302,7 @@ function animate() {
   cameraView.updateViewTween(performance.now());
   controls.update();
   updateGridLod(gridGroup, view.camera, renderer.domElement.clientHeight);
-  updateFrameFromSelection();
+  selectionFrame.updateFromSelection();
   // Ruler plates keep a constant size on screen.
   ruler.update(view.camera, renderer.domElement.clientHeight);
   // Keeps the placement ghost pinned under the pointer while the camera moves.
