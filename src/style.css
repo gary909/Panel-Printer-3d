@@ -2674,7 +2674,7 @@ section:first-child {
 .project-export {
   position: absolute;
   top: 8px;
-  left: 8px;
+  right: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
