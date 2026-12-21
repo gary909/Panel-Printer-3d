@@ -2,7 +2,7 @@ PANEL PRINTER 3D — THIRD-PARTY LICENCES AND NOTICES
 
 This application includes the following third-party fonts and software.
 Full licence texts and required notices are included below and in the
-application's licences folder.
+application's fonts/licenses folder.
 
 ================================================================================
 FONTS
@@ -532,4 +532,4 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Chromium third-party licence notices are bundled separately as
-licences/Chromium-Third-Party-Licences.html.
+fonts/licenses/Chromium-Third-Party-Licences.html.

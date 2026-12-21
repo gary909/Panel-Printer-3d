@@ -59,7 +59,7 @@ import { createTextMesh, rebuildTextMesh, rebuildTextMeshSync, DEFAULT_TEXT_PARA
 import { loadImportedFile } from './importer.js';
 import { updateGrid, updateGridLod, gridFamily, controlInk, IMPERIAL_GRID_SIZE } from './grid.js';
 import { processImageFile, applyReferenceMaterial } from './reference.js';
-import { loadSettings, saveSettings, getUnit, formatLength, SNAP_VALUES, snapLabel } from './settings.js';
+import { loadSettings, saveSettings, getUnit, formatLength, SNAP_VALUES, snapLabel, UNIT_VALUES } from './settings.js';
 import { createExporter } from './exporter.js';
 import { CHIP_PX_H, worldPerPixel } from './screenScale.js';
 
@@ -102,7 +102,11 @@ scene.add(lineHandles.drawGroup);
 // Optional measuring ruler lying on the work plane (added from the toolbar). It
 // owns its own toolbar button and drag handling; it only needs the current snap
 // step and a way to hit the floor plane.
-const ruler = createRuler({ getSnap: () => state.snap, floorPoint: horizontalPoint });
+const ruler = createRuler({
+  getSnap: () => state.snap,
+  floorPoint: horizontalPoint,
+  onVisibilityChange: () => syncMenuContext(),
+});
 scene.add(ruler.group);
 
 // Live coordinate guide shown while placing a shape: rulers along the main
@@ -380,6 +384,7 @@ function updateProjectionButton() {
   projBtn.textContent = isOrtho ? "2D" : "3D";
   projBtn.dataset.tip = isOrtho ? "Switch to perspective view" : "Switch to flat (orthographic) view";
   projBtn.classList.toggle("active", isOrtho);
+  syncMenuContext();
 }
 
 // Return the editor camera to the 3D perspective home pose. Used when opening
@@ -525,9 +530,30 @@ let settingsPanel = null;
 applySettings(settings);
 const licencesDialog = createLicencesDialog();
 settingsPanel = createSettingsPanel({ settings, onUpdate: updateSetting, onOpenLicences: () => licencesDialog.open() });
+function isHomeOpen() {
+  return document.body.classList.contains('home-open');
+}
+
+function isTextEntryFocused() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
+}
+
+// Actions that operate on the editor camera or shapes wait while the launcher
+// owns the screen or while a placement ghost is following the pointer.
+function canUseSceneMenu() {
+  return Boolean(currentProjectId) && !isHomeOpen() && !placement;
+}
+
 window.panelPrinter?.menu?.onAction?.((action) => {
   if (action === 'licences') {
     licencesDialog.open();
+    return;
+  }
+  if (action === 'open-settings') {
+    settingsPanel.open();
     return;
   }
   if (action === 'open-lighting-settings') {
@@ -542,19 +568,133 @@ window.panelPrinter?.menu?.onAction?.((action) => {
   const lighting = normalizeLightingSettings(settings);
   if (action === 'lighting-brightness:down') {
     updateSetting({ lightingBrightness: stepLightingBrightness(lighting.lightingBrightness, -LIGHTING_BRIGHTNESS_STEP) });
-  } else if (action === 'lighting-brightness:up') {
+    return;
+  }
+  if (action === 'lighting-brightness:up') {
     updateSetting({ lightingBrightness: stepLightingBrightness(lighting.lightingBrightness, LIGHTING_BRIGHTNESS_STEP) });
-  } else if (action === 'lighting-brightness:reset') {
+    return;
+  }
+  if (action === 'lighting-brightness:reset') {
     updateSetting({ lightingBrightness: normalizeLightingSettings({}).lightingBrightness });
-  } else if (action === 'lighting-direction:left') {
+    return;
+  }
+  if (action === 'lighting-direction:left') {
     updateSetting({ lightDirection: rotateLightDirection(lighting.lightDirection, -LIGHT_DIRECTION_STEP) });
-  } else if (action === 'lighting-direction:right') {
+    return;
+  }
+  if (action === 'lighting-direction:right') {
     updateSetting({ lightDirection: rotateLightDirection(lighting.lightDirection, LIGHT_DIRECTION_STEP) });
-  } else if (action === 'lighting-direction:reset') {
+    return;
+  }
+  if (action === 'lighting-direction:reset') {
     updateSetting({ lightDirection: normalizeLightingSettings({}).lightDirection });
+    return;
+  }
+  if (action === 'work-background:white') {
+    updateSetting({ background: '#ffffff' });
+    return;
+  }
+  if (action === 'work-background:black') {
+    updateSetting({ background: '#000000' });
+    return;
+  }
+  if (action === 'work-grid:toggle') {
+    updateSetting({ grid: !settings.grid });
+    return;
+  }
+  if (action.startsWith('work-units:')) {
+    const unit = action.slice('work-units:'.length);
+    if (UNIT_VALUES.includes(unit)) updateSetting({ units: unit });
+    return;
+  }
+  if (action === 'work-background:custom') {
+    settingsPanel.open({ section: 'work-area', focus: 'background' });
+    syncWorkAreaMenuState();
+    return;
+  }
+  if (action === 'work-grid-size') {
+    settingsPanel.open({ section: 'work-area', focus: 'grid-width' });
+    syncWorkAreaMenuState();
+    return;
+  }
+  if (action === 'open-work-area-settings') {
+    settingsPanel.open({ section: 'work-area' });
+    syncWorkAreaMenuState();
+    return;
+  }
+  if (action === 'new-panel') {
+    createNewPanel();
+    return;
+  }
+  if (action === 'projects') {
+    goHome();
+    return;
+  }
+  if (!currentProjectId || isHomeOpen()) return;
+  if (action === 'show-controls') {
+    toggleHelpBar();
+    return;
+  }
+  if (action === 'save') {
+    saveProjectNow();
+    return;
+  }
+  if (action === 'save-as') {
+    openSaveAsDialog();
+    return;
+  }
+  if (action === 'import-model') {
+    openImportPicker();
+    return;
+  }
+  if (action === 'export-model') {
+    openExportDialog();
+    return;
+  }
+  if (!canUseSceneMenu()) return;
+  if (action === 'fit-view') {
+    fitView();
+    return;
+  }
+  if (action === 'reset-view') {
+    resetView();
+    return;
+  }
+  if (action === 'zoom-in') {
+    zoomView(0.85);
+    return;
+  }
+  if (action === 'zoom-out') {
+    zoomView(1 / 0.85);
+    return;
+  }
+  if (action === 'toggle-projection') {
+    toggleProjection();
+    return;
+  }
+  if (action === 'drop-to-plane') {
+    dropSelection();
+    return;
+  }
+  if (action === 'toggle-ruler') {
+    ruler.toggle();
+    return;
+  }
+  // Cmd/Ctrl+D/G/Shift+G/Shift+H also reach the scene handler; ignore them
+  // while a text field is focused so menu accelerators can't edit shapes.
+  if (isTextEntryFocused()) return;
+  if (action === 'duplicate') {
+    duplicateSelected();
+  } else if (action === 'group') {
+    groupSelected();
+  } else if (action === 'ungroup') {
+    ungroupSelected();
+  } else if (action === 'toggle-hole') {
+    toggleHoleShortcut();
   }
 });
 syncLightingMenuState();
+syncWorkAreaMenuState();
 
 // Help bar toggle (info icon to the right of the settings icon).
 const helpBtn = document.getElementById('help-btn');
@@ -577,14 +717,16 @@ function positionHelp() {
   bottomNotices.classList.toggle('raised', pill.left < buttons.right + 8);
 }
 
-helpBtn.addEventListener('click', () => {
+function toggleHelpBar() {
   helpBar.hidden = !helpBar.hidden;
   helpBtn.classList.toggle('active', !helpBar.hidden);
   positionHelp();
   // Same button turns every control's tooltip on, so the UI can be read at a glance.
   if (helpBar.hidden) helpTips.hideAll();
   else helpTips.showAll();
-});
+}
+
+helpBtn.addEventListener('click', toggleHelpBar);
 window.addEventListener('resize', positionHelp);
 
 const state = {
@@ -694,6 +836,7 @@ const interaction = createInteraction({
     syncGizmo();
     updateMeasure();
     updateDropButton();
+    syncMenuContext();
   },
   onDelete,
   onSetMode,
@@ -1058,6 +1201,7 @@ function beginPlacement(mesh, type, params, reuseGhost, options = {}) {
   renderer.domElement.style.cursor = 'crosshair';
   setPlacingButton(placement.itemId);
   ui.refresh();
+  syncMenuContext();
 }
 
 function beginShapePlacement(type, params, options = {}) {
@@ -1442,9 +1586,13 @@ function confirmPlacement(event) {
   }
   if (hole && autoSubtract) {
     const target = autoHoleTarget(mesh);
-    if (target && autoSubtractShape(target, mesh)) return;
+    if (target && autoSubtractShape(target, mesh)) {
+      syncMenuContext();
+      return;
+    }
   }
   commitShape(mesh, { hole });
+  syncMenuContext();
 }
 
 function cancelPlacement() {
@@ -1464,6 +1612,7 @@ function cancelPlacement() {
   const last = lineDraw && lineDraw.meshes.length ? lineDraw.meshes[lineDraw.meshes.length - 1] : null;
   if (last && state.shapes.includes(last)) interaction.setSelected([last]);
   ui.refresh();
+  syncMenuContext();
 }
 
 renderer.domElement.addEventListener('pointerleave', () => {
@@ -1637,6 +1786,7 @@ function applyLock(objects, locked) {
   syncGizmo();
   ui.refresh();
   scheduleSave();
+  syncMenuContext();
 }
 
 function onToggleLock() {
@@ -3775,6 +3925,33 @@ function syncLightingMenuState() {
   window.panelPrinter?.lighting?.sync?.(normalizeLightingSettings(settings));
 }
 
+function syncWorkAreaMenuState() {
+  window.panelPrinter?.workArea?.sync?.({
+    background: settings.background,
+    grid: settings.grid === true,
+    units: getUnit(settings),
+    gridWidth: settings.gridWidth,
+    gridLength: settings.gridLength,
+  });
+}
+
+function syncMenuContext() {
+  const onHome = isHomeOpen();
+  const selected = state.selected;
+  const ready = canUseSceneMenu();
+  window.panelPrinter?.menu?.syncContext?.({
+    hasProject: Boolean(currentProjectId),
+    onHome,
+    canDuplicate: ready && selected.length > 0,
+    canGroup: ready && selected.length >= 2 && !lockedSelection(),
+    canUngroup: ready && selected.some((object) => object.isGroup) && !lockedSelection(),
+    canToggleHole: ready && selected.length > 0 && !lockedSelection(),
+    canDrop: ready && selected.length > 0 && !lockedSelection(),
+    isOrtho,
+    rulerVisible: ruler.visible,
+  });
+}
+
 function updateSetting(changes) {
   const previousFamily = gridFamily(settings);
   Object.assign(settings, changes);
@@ -3786,6 +3963,7 @@ function updateSetting(changes) {
   renderSnapOptions();
   settingsPanel?.sync();
   syncLightingMenuState();
+  syncWorkAreaMenuState();
   ui.refresh();
 }
 
@@ -3866,6 +4044,7 @@ async function openProject(id) {
   const panel = findMainPanel() || state.shapes[0];
   if (panel) enterPanelPlanView(panel);
   home.hide();
+  syncMenuContext();
   return true;
 }
 
@@ -3883,6 +4062,13 @@ async function exportProjectFromHome(id, trigger, options = {}) {
 }
 
 async function createNewPanel() {
+  // Starting another panel straight from the editor still commits the current
+  // name/scene first; the launcher path has already done the same in goHome().
+  if (currentProjectId) {
+    commitProjectName();
+    flushSave();
+  }
+  resetToHomePerspective();
   const entry = createProject();
   // Ask for the panel base size over the empty 3D scene.
   if (await openProject(entry.id)) panelDialog.open();
@@ -3972,6 +4158,23 @@ function saveProjectAs(name) {
   flashSaved(saveAsBtn, 'Saved as ✓');
 }
 
+function openSaveAsDialog() {
+  if (!currentProjectId || isHomeOpen()) return;
+  saveAsDialog.open(suggestCopyName());
+}
+
+function openImportPicker() {
+  if (!canUseSceneMenu()) return;
+  const importBtn = document.getElementById('import');
+  if (!importBtn || importBtn.disabled) return;
+  importBtn.click();
+}
+
+function openExportDialog() {
+  if (!canUseSceneMenu()) return;
+  exporter.open();
+}
+
 function goHome() {
   cancelPlacement();
   hideCoordinateGuide();
@@ -3979,6 +4182,7 @@ function goHome() {
   flushSave();
   interaction.setSelected([]);
   home.show();
+  syncMenuContext();
 }
 
 // The editor boots empty and stays behind the launcher: the splash plays, then
@@ -4005,6 +4209,7 @@ const home = createHome({
     }
     deleteProject(id);
     home.refresh();
+    syncMenuContext();
   },
 });
 
@@ -4041,10 +4246,7 @@ projectNameInput.addEventListener('blur', () => {
   if (!projectNameInput.value.trim()) projectNameInput.value = projectName;
 });
 saveBtn.addEventListener('click', saveProjectNow);
-saveAsBtn.addEventListener('click', () => {
-  if (!currentProjectId) return;
-  saveAsDialog.open(suggestCopyName());
-});
+saveAsBtn.addEventListener('click', openSaveAsDialog);
 
 // Ctrl/Cmd+S saves immediately. The scene shortcuts ignore keys typed into
 // inputs, so this works while the rename field still has focus.
@@ -4065,7 +4267,10 @@ window.addEventListener('beforeunload', () => {
 
 // `?nointro` skips the splash (handy for screenshots and quick reloads).
 const skipIntro = new URLSearchParams(window.location.search).has('nointro');
-playIntro({ instant: skipIntro }).then((entranceDelayMs) => home.show({ entranceDelayMs }));
+playIntro({ instant: skipIntro }).then((entranceDelayMs) => {
+  home.show({ entranceDelayMs });
+  syncMenuContext();
+});
 
 function animate() {
   requestAnimationFrame(animate);

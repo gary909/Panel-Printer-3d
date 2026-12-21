@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import { MENU_ACTIONS } from './menuActions.js';
 
 // Sandbox-safe bridge to the main-process project file store (electron/
 // projectStore.js). The renderer only passes plain strings and metadata; all
@@ -14,21 +15,7 @@ const projects = {
   flushScene: (payload) => ipcRenderer.sendSync('projects:flush', payload),
 };
 
-const MENU_ACTIONS = new Set([
-  'licences',
-  'open-lighting-settings',
-  'lighting-preset:studio',
-  'lighting-preset:soft',
-  'lighting-preset:bright',
-  'lighting-preset:dramatic',
-  'lighting-preset:flat',
-  'lighting-brightness:down',
-  'lighting-brightness:reset',
-  'lighting-brightness:up',
-  'lighting-direction:left',
-  'lighting-direction:reset',
-  'lighting-direction:right',
-]);
+const allowedMenuActions = new Set(MENU_ACTIONS);
 
 const menu = {
   // Native menu actions arrive as validated names only. Returns an unsubscribe
@@ -36,10 +23,26 @@ const menu = {
   onAction: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, action) => {
-      if (MENU_ACTIONS.has(action)) callback(action);
+      if (allowedMenuActions.has(action)) callback(action);
     };
     ipcRenderer.on('menu:action', listener);
     return () => ipcRenderer.removeListener('menu:action', listener);
+  },
+  // Let the native menu grey out commands that cannot act and reflect the
+  // current projection/ruler state. Only booleans cross the bridge.
+  syncContext: (state) => {
+    if (!state || typeof state !== 'object') return;
+    ipcRenderer.send('menu:context', {
+      hasProject: state.hasProject === true,
+      onHome: state.onHome === true,
+      canDuplicate: state.canDuplicate === true,
+      canGroup: state.canGroup === true,
+      canUngroup: state.canUngroup === true,
+      canToggleHole: state.canToggleHole === true,
+      canDrop: state.canDrop === true,
+      isOrtho: state.isOrtho === true,
+      rulerVisible: state.rulerVisible === true,
+    });
   },
 };
 
@@ -55,4 +58,18 @@ const lighting = {
   },
 };
 
-contextBridge.exposeInMainWorld('panelPrinter', { projects, menu, lighting });
+const workArea = {
+  // Keep the native Settings > Work Area radio/checkbox states and labels in sync.
+  sync: (state) => {
+    if (!state || typeof state !== 'object') return;
+    ipcRenderer.send('settings:work-area-state', {
+      background: String(state.background || ''),
+      grid: state.grid === true,
+      units: String(state.units || ''),
+      gridWidth: Number(state.gridWidth),
+      gridLength: Number(state.gridLength),
+    });
+  },
+};
+
+contextBridge.exposeInMainWorld('panelPrinter', { projects, menu, lighting, workArea });

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#331b3f"/>
+      <stop offset="0.55" stop-color="#211626"/>
+      <stop offset="1" stop-color="#111018"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.2" cy="0.14" r="0.9">
+      <stop offset="0" stop-color="#b3327f" stop-opacity="0.32"/>
+      <stop offset="0.55" stop-color="#ff6a3d" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#ffffff" stroke-opacity="0.045" stroke-width="2"/>
+    </pattern>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c33a8c"/>
+      <stop offset="0.5" stop-color="#e0446c"/>
+      <stop offset="1" stop-color="#ff6a3d"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#742050"/>
+      <stop offset="1" stop-color="#a33424"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.46"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.16"/>
+    </linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+    <clipPath id="tileClip">
+      <rect x="72" y="72" width="880" height="880" rx="196"/>
+    </clipPath>
+    <mask id="panelFace" maskUnits="userSpaceOnUse" x="-320" y="-205" width="640" height="410">
+      <rect x="-300" y="-185" width="600" height="370" rx="58" fill="#fff"/>
+      <circle cx="-228" cy="-112" r="38" fill="#000"/>
+      <circle cx="228" cy="-112" r="38" fill="#000"/>
+      <circle cx="-228" cy="112" r="38" fill="#000"/>
+      <circle cx="228" cy="112" r="38" fill="#000"/>
+      <rect x="-132" y="-64" width="264" height="128" rx="36" fill="#000"/>
+    </mask>
+  </defs>
+
+  <rect x="72" y="72" width="880" height="880" rx="196" fill="url(#tile)"/>
+  <g clip-path="url(#tileClip)">
+    <rect x="72" y="72" width="880" height="880" fill="url(#glow)"/>
+    <rect x="72" y="72" width="880" height="880" fill="url(#grid)"/>
+    <circle cx="788" cy="214" r="150" fill="#ff6a3d" opacity="0.07" filter="url(#blur)"/>
+  </g>
+
+  <ellipse cx="522" cy="684" rx="306" ry="100" fill="#05020a" opacity="0.44" filter="url(#blur)"/>
+
+  <g transform="matrix(0.92 -0.32 0.34 0.7 512 548)">
+    <rect x="-300" y="-185" width="600" height="370" rx="58" fill="url(#side)"/>
+    <rect x="-292" y="-177" width="584" height="354" rx="52" fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="4"/>
+  </g>
+
+  <g transform="matrix(0.92 -0.32 0.34 0.7 512 470)">
+    <rect x="-300" y="-185" width="600" height="370" rx="58" fill="url(#panel)" mask="url(#panelFace)"/>
+    <g fill="none" stroke="#ffffff" stroke-opacity="0.26" stroke-width="4">
+      <circle cx="-228" cy="-112" r="36"/>
+      <circle cx="228" cy="-112" r="36"/>
+      <circle cx="-228" cy="112" r="36"/>
+      <circle cx="228" cy="112" r="36"/>
+      <rect x="-129" y="-61" width="258" height="122" rx="34"/>
+    </g>
+    <rect x="-292" y="-177" width="584" height="354" rx="52" fill="none" stroke="url(#bevel)" stroke-width="5"/>
+    <path d="M-255 -136H-85" fill="none" stroke="#ffffff" stroke-opacity="0.34" stroke-width="8" stroke-linecap="round"/>
+  </g>
+
+  <rect x="74" y="74" width="876" height="876" rx="194" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="4"/>
+</svg>

@@ -1,5 +1,18 @@
 # Panel Printer 3D
 
+TO DO:
+Add alt light options in settings
+Improve help popup
+Drop down top menu in app
+licensing text text
+improve export options
+export options in homepage?
+research rude motion (mac)
+export for laser engravers?
+add more options to top menu nav
+make create panel presets collapsed (racks)
+increse grid snap with 5mm and 10mm options
+
 Desktop software for **designing and 3D printing panels**: lay out a panel with
 real millimetre dimensions, cut mounting holes and openings, and export a
 print-ready model.

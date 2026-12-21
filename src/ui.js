@@ -921,12 +921,18 @@ export function createSettingsPanel({ settings, onUpdate, onOpenLicences }) {
     syncPresets();
   }
 
-  const openModal = ({ section = null } = {}) => {
+  const openModal = ({ section = null, focus = null } = {}) => {
     sync();
     modal.classList.add('show');
     // Move focus into the dialog so it is announced and its keys are handled.
-    if (section === 'lighting') lightingPresetSelect.focus();
-    else firstField?.focus();
+    let target = firstField;
+    if (section === 'lighting') target = lightingPresetSelect;
+    else if (section === 'work-area') target = bgInput;
+    if (focus === 'background') target = bgInput;
+    else if (focus === 'grid-width') target = gridWInput;
+    else if (focus === 'grid-length') target = gridLInput;
+    target?.focus();
+    if (section === 'work-area') target?.scrollIntoView?.({ block: 'center' });
   };
   const closeModal = () => {
     modal.classList.remove('show');

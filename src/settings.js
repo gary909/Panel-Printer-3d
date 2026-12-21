@@ -15,6 +15,8 @@ export const DEFAULT_SETTINGS = {
   version: 4,
 };
 
+export const UNIT_VALUES = ['mm', 'cm', 'm', 'in', 'ft', 'yd'];
+
 const UNIT_FACTORS = {
   mm: 1,
   cm: 0.1,

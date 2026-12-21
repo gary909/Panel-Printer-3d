@@ -110,7 +110,7 @@ export function bakeTape(tape, length, majorStep, minorStep, theme, side) {
   tape.texture.needsUpdate = true;
 }
 
-export function createRuler({ getSnap = () => 0, floorPoint = () => null } = {}) {
+export function createRuler({ getSnap = () => 0, floorPoint = () => null, onVisibilityChange = null } = {}) {
   const group = new THREE.Group();
   group.name = "work-ruler";
   group.visible = false;
@@ -201,6 +201,13 @@ export function createRuler({ getSnap = () => 0, floorPoint = () => null } = {})
       group.visible = value === true;
       if (group.visible) applyLayout();
       syncButton();
+      onVisibilityChange?.(group.visible);
+    },
+    // Shared by the toolbar button and the native View menu.
+    toggle() {
+      const next = group.visible === false;
+      if (next) api.resetOrigin(); // start at the work-area corner, full length
+      api.setVisible(next);
     },
     // Background colour, units and work-area size all feed the ruler.
     setSettings(settings) {
@@ -302,11 +309,7 @@ export function createRuler({ getSnap = () => 0, floorPoint = () => null } = {})
     addButton.setAttribute("aria-pressed", on ? "true" : "false");
   }
 
-  addButton?.addEventListener("click", () => {
-    const next = group.visible === false;
-    if (next) api.resetOrigin(); // start at the work-area corner, full length
-    api.setVisible(next);
-  });
+  addButton?.addEventListener("click", () => api.toggle());
 
   syncButton(); // the ruler starts hidden
   return api;

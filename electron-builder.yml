@@ -1,5 +1,4 @@
 appId: com.gary909.panelprinter3d
-productName: Panel Printer 3D
 directories:
   output: release
 files:
