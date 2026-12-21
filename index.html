@@ -130,7 +130,7 @@
       </button>
     </div>
 
-    <div id="viewcube"></div>
+    <div id="viewcube" data-tip="Drag to change view · Click a face to show that side" data-tip-brief="Drag to view · Click a face"></div>
     <aside id="panel">
       <section id="inspector">
         <h2>Inspector<span id="inspector-name"></span></h2>
@@ -193,11 +193,11 @@
             <label for="color">Color</label>
             <input id="color" type="color" value="#9ccbe8" />
           </div>
-          <div class="row js-shape-only" data-tip="Marks shapes as cutters — subtracted when their group is combined" data-tip-brief="Hole" data-key="H">
+          <div class="row js-shape-only" data-tip="Mark as hole" data-key="H">
             <label for="hole">Hole</label>
             <input id="hole" type="checkbox" />
           </div>
-          <div class="row js-shape-only" data-tip="Shows the shape see-through so you can see what's behind or inside it" data-tip-brief="Transparent">
+          <div class="row js-shape-only" data-tip="Make object transparent">
             <label for="transparent">Transparent</label>
             <input id="transparent" type="checkbox" />
           </div>

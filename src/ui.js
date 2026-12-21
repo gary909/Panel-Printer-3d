@@ -1101,6 +1101,7 @@ export function initTooltips() {
     const vh = window.innerHeight;
     const margin = 8;
     const gap = 6;
+    const leaderGap = 16;
     const controls = [];
     const taken = [];
     const rectFor = (el) => {
@@ -1117,7 +1118,8 @@ export function initTooltips() {
       if (el.matches("#toolbar .shape")) return;
       const region = el.closest("#zoom-controls") ? "zoom"
         : el.closest("#toolbar") ? "toolbar"
-        : el.closest("#inspector") ? "inspector" : null;
+        : el.closest("#inspector") ? "inspector"
+        : el.closest("#viewcube") ? "viewcube" : null;
       if (!region) return;
       if (el.id === "lock-toggle" || el.matches("#inspector [data-mode]")) return;
       if (el.disabled || el.getAttribute("aria-disabled") === "true") return;
@@ -1131,7 +1133,7 @@ export function initTooltips() {
         .join(" · ");
       if (r && modes) controls.push({ el: toolRow, r, region: "inspector", label: modes });
     }
-    const regionRank = { toolbar: 0, zoom: 1, inspector: 2 };
+    const regionRank = { toolbar: 0, zoom: 1, viewcube: 2, inspector: 3 };
     controls.sort((a, b) =>
       regionRank[a.region] - regionRank[b.region] || a.r.top - b.r.top || a.r.left - b.r.left
     );
@@ -1152,7 +1154,7 @@ export function initTooltips() {
     const leaders = document.createElementNS(svgNS, "svg");
     leaders.setAttribute("class", "tip-leaders");
     leaders.setAttribute("aria-hidden", "true");
-    leaders.innerHTML = `<defs><marker id="tip-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5 6.5 4 1 6.5Z"/></marker></defs>`;
+    leaders.innerHTML = `<defs><marker id="tip-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1.5 6.5 4 1 6.5Z"/></marker></defs>`;
     tipLayer.appendChild(leaders);
 
     const drawLeader = (spot, target, side) => {
@@ -1188,7 +1190,7 @@ export function initTooltips() {
         const x = r.left + r.width / 2 - w / 2;
         let spot = null;
         for (let lane = 0; lane < 8 && !spot; lane += 1) {
-          const candidate = clamp({ left: x, top: zr.bottom + gap + lane * 34, w, h });
+          const candidate = clamp({ left: x, top: zr.bottom + leaderGap + lane * 34, w, h });
           if (fits(candidate)) spot = candidate;
         }
         if (!spot) {
@@ -1206,7 +1208,7 @@ export function initTooltips() {
       const x = r.left + r.width / 2 - w / 2;
       let spot = null;
       for (let i = 0; i < 4 && !spot; i += 1) {
-        const candidate = clamp({ left: x, top: r.bottom + gap + i * 30, w, h });
+        const candidate = clamp({ left: x, top: r.bottom + leaderGap + i * 30, w, h });
         if (fits(candidate)) spot = candidate;
       }
       if (!spot) {
@@ -1218,15 +1220,27 @@ export function initTooltips() {
       taken.push(spot);
       drawLeader(spot, r, "up");
     });
+    controls.filter((c) => c.region === "viewcube").forEach(({ el, r }) => {
+      const { chip, w, h } = addChip(el);
+      const spot = clamp({ left: r.left - leaderGap - w, top: r.top + r.height / 2 - h / 2, w, h });
+      chip.style.left = `${Math.round(spot.left)}px`;
+      chip.style.top = `${Math.round(spot.top)}px`;
+      taken.push(spot);
+      drawLeader(spot, r, "right");
+    });
     const inspectorControls = controls.filter((c) => c.region === "inspector");
     if (inspectorControls.length) {
       const panel = inspectorControls[0].el.closest("#panel");
       const panelLeft = panel ? panel.getBoundingClientRect().left : vw - margin;
+      const cube = document.getElementById("viewcube");
+      const cr = cube ? rectFor(cube) : null;
+      const minTop = cr ? cr.bottom + leaderGap : margin;
       const placed = [];
       inspectorControls.forEach(({ el, r, label }) => {
         const { chip, w, h } = addChip(label ? { dataset: { tip: label } } : el);
-        const right = panelLeft - gap;
+        const right = panelLeft - leaderGap;
         let top = clamp({ left: right - w, top: r.top + r.height / 2 - h / 2, w, h }).top;
+        top = Math.max(top, minTop);
         const prev = placed[placed.length - 1];
         if (prev && top < prev.top + prev.h + gap) top = prev.top + prev.h + gap;
         placed.push({ left: right - w, top, w, h, chip, r });

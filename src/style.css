@@ -876,12 +876,13 @@ section:first-child {
 
 .tip-leader {
   fill: none;
-  stroke: rgba(255, 106, 61, 0.7);
-  stroke-width: 1.25;
+  stroke: rgba(255, 106, 61, 0.92);
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 #tip-layer marker path {
-  fill: rgba(255, 106, 61, 0.8);
+  fill: rgba(255, 106, 61, 0.95);
 }
 
 .tip-chip {
