@@ -117,17 +117,15 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
     entranceAnimations = [];
   }
 
-  function animateHomeItem(el, { delay = 0, duration = 220, offset = 10, reduce = false } = {}) {
+  function animateHomeItem(el, { delay = 0, duration = 220, offset = 10 } = {}) {
     if (!el || typeof el.animate !== "function") return;
-    const frames = reduce
-      ? [{ opacity: 0 }, { opacity: 1 }]
-      : [
-          { opacity: 0, transform: `translateY(${offset}px)` },
-          { opacity: 1, transform: "none" },
-        ];
+    const frames = [
+      { opacity: 0, transform: `translateY(${offset}px)` },
+      { opacity: 1, transform: "none" },
+    ];
     const animation = el.animate(frames, {
       delay,
-      duration: reduce ? Math.min(duration, 150) : duration,
+      duration,
       easing: "cubic-bezier(0.2, 0.75, 0.25, 1)",
       fill: "backwards",
     });
@@ -140,44 +138,45 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
     const span = Math.max(0, endAt - start - duration);
     const step = items.length > 1 ? Math.min(maxStep, span / (items.length - 1)) : 0;
     items.forEach((item, index) => {
-      animateHomeItem(item, { delay: start + index * step, duration, offset: reduce ? 0 : 10, reduce });
+      animateHomeItem(item, { delay: start + index * step, duration, offset: reduce ? 6 : 10, reduce });
     });
   }
 
-  function playHomeEntrance() {
+  function playHomeEntrance(entranceDelayMs = 0) {
     cancelHomeEntrance();
     if (root.hidden || !root.classList.contains("home-visible")) return;
     const reduce = typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const budget = reduce ? ENTRANCE_REDUCED_BUDGET_MS : ENTRANCE_BUDGET_MS;
+    const baseDelay = Math.max(0, Number(entranceDelayMs) || 0);
     const q = (selector) => Array.from(root.querySelectorAll(selector));
     q(".home-section-head").forEach((head, index) => {
       animateHomeItem(head, {
-        delay: reduce ? 30 + index * 70 : 60 + index * 170,
+        delay: baseDelay + (reduce ? 30 + index * 70 : 60 + index * 170),
         duration: reduce ? 130 : 180,
-        offset: reduce ? 0 : 9,
+        offset: reduce ? 6 : 9,
         reduce,
       });
     });
     animateHomeStagger(q(".template-card"), {
-      start: reduce ? 50 : 100,
-      duration: reduce ? 140 : 220,
-      maxStep: reduce ? 16 : 28,
-      endAt: reduce ? 330 : 560,
+      start: baseDelay + (reduce ? 60 : 100),
+      duration: reduce ? 180 : 220,
+      maxStep: reduce ? 20 : 28,
+      endAt: baseDelay + (reduce ? 450 : 560),
       reduce,
     });
     animateHomeStagger(q(".project-card"), {
-      start: reduce ? 140 : 260,
-      duration: reduce ? 140 : 240,
-      maxStep: reduce ? 18 : 30,
-      endAt: reduce ? ENTRANCE_REDUCED_BUDGET_MS : budget,
+      start: baseDelay + (reduce ? 170 : 260),
+      duration: reduce ? 180 : 240,
+      maxStep: reduce ? 22 : 30,
+      endAt: baseDelay + (reduce ? ENTRANCE_REDUCED_BUDGET_MS : budget),
       reduce,
     });
     if (empty && !empty.hidden) {
       animateHomeItem(empty, {
-        delay: reduce ? 120 : 300,
-        duration: reduce ? 130 : 200,
-        offset: reduce ? 0 : 8,
+        delay: baseDelay + (reduce ? 160 : 300),
+        duration: reduce ? 160 : 200,
+        offset: reduce ? 6 : 8,
         reduce,
       });
     }
@@ -310,7 +309,7 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
     return reduce ? 0 : PAGE_FADE_MS;
   }
 
-  function show() {
+  function show({ entranceDelayMs = 0 } = {}) {
     clearTimeout(hideTimer);
     hideTimer = null;
     render();
@@ -321,7 +320,7 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
     // than appearing instantly.
     void root.offsetWidth;
     root.classList.add('home-visible');
-    playHomeEntrance();
+    playHomeEntrance(entranceDelayMs);
     updateArrows();
     requestAnimationFrame(updateArrows);
   }

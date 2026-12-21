@@ -4065,7 +4065,7 @@ window.addEventListener('beforeunload', () => {
 
 // `?nointro` skips the splash (handy for screenshots and quick reloads).
 const skipIntro = new URLSearchParams(window.location.search).has('nointro');
-playIntro({ instant: skipIntro }).then(() => home.show());
+playIntro({ instant: skipIntro }).then((entranceDelayMs) => home.show({ entranceDelayMs }));
 
 function animate() {
   requestAnimationFrame(animate);

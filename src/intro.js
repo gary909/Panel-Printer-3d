@@ -16,12 +16,12 @@ const STATUS_LINES = [
 
 export function playIntro({ instant = false } = {}) {
   const splash = document.getElementById('splash');
-  if (!splash) return Promise.resolve();
+  if (!splash) return Promise.resolve(0);
 
   // `?nointro` (used for screenshots/dev) skips straight to the launcher.
   if (instant) {
     splash.remove();
-    return Promise.resolve();
+    return Promise.resolve(0);
   }
 
   const reduce =
@@ -65,7 +65,7 @@ export function playIntro({ instant = false } = {}) {
       }
       splash.classList.add('hide');
       // Start fading the launcher in underneath while the splash fades out.
-      resolve();
+      resolve(fade);
       setTimeout(() => {
         splash.remove();
       }, fade);
