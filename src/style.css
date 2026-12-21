@@ -2327,15 +2327,13 @@ section:first-child {
   display: none;
 }
 
-/* Content drifts up while the page fades in, and back down on the way out. */
-#home .home-top,
-#home .home-section {
+/* The header drifts up while the page fades in; cards animate from home.js. */
+#home .home-top {
   transform: translateY(10px);
   transition: transform 280ms ease;
 }
 
-#home.home-visible .home-top,
-#home.home-visible .home-section {
+#home.home-visible .home-top {
   transform: none;
 }
 
