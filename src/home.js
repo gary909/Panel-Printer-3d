@@ -323,7 +323,7 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
     exportBtn.title = 'Export panel';
     exportBtn.setAttribute('aria-label', `Export ${project.name || 'panel'}`);
     exportBtn.innerHTML =
-      '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2M3 5l3-3 3 3"/></svg>';
+      `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5V9A1.5 1.5 0 0 0 4 10.5h4A1.5 1.5 0 0 0 9.5 9V7.5"/><path d="M6 7.5V2M3.75 4.25 6 2l2.25 2.25"/></svg>`;
     exportBtn.addEventListener('click', (event) => {
       event.stopPropagation();
       // Keyboard activation keeps focus restoration for accessibility; pointer
