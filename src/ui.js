@@ -686,6 +686,7 @@ export function createUI({
     inspectorCloseTimer = null;
     inspector.classList.remove("closing");
     inspectorBody.hidden = true;
+    if (inspectorName) inspectorName.textContent = "";
     if (transformSection) transformSection.hidden = true;
     if (alignSection) alignSection.hidden = true;
     if (lockToggle) lockToggle.hidden = true;
@@ -732,16 +733,16 @@ export function createUI({
     if (inspectorShouldOpen && !inspectorOpen) openInspector();
     else if (!inspectorShouldOpen && inspectorOpen) closeInspector();
     const inspectorClosing = inspector?.classList.contains("closing") === true;
-    inspectorBody.classList.toggle('placement', hasDraft);
+    if (!inspectorClosing) inspectorBody.classList.toggle("placement", hasDraft);
     const locked = !hasDraft && hasSelection && sel.every((o) => o.userData.locked === true);
-    if (lockToggle) {
-      if (!inspectorClosing) lockToggle.hidden = hasDraft || hasSelection === false;
+    if (lockToggle && !inspectorClosing) {
+      lockToggle.hidden = hasDraft || hasSelection === false;
       lockToggle.classList.toggle('locked', locked);
       lockToggle.setAttribute('aria-pressed', String(locked));
       lockToggle.dataset.tip = locked ? 'Unlock this object' : 'Lock this object so it cannot be moved or edited';
     }
-    inspectorBody.classList.toggle('locked', locked);
-    inspectorName.textContent = hasDraft
+    if (!inspectorClosing) inspectorBody.classList.toggle("locked", locked);
+    if (!inspectorClosing) inspectorName.textContent = hasDraft
       ? " - " + (draft.label || "New shape")
       : hasSelection ? " - " + describeSelection(sel) : "";
 
@@ -754,8 +755,9 @@ export function createUI({
     duplicateBtn.disabled = !hasSelection;
     groupBtn.disabled = sel.length < 2;
     ungroupBtn.disabled = !sel.some((o) => o.isGroup);
-    // Align needs two or more shapes, so it only shows up once there are.
-    if (alignSection && !inspectorClosing) alignSection.hidden = sel.length < 2;
+    // Align needs two or more shapes, and stays fixed during the close fade.
+    if (inspectorClosing) return;
+    if (alignSection) alignSection.hidden = sel.length < 2;
     alignBtns.forEach((b) => { b.disabled = sel.length < 2; });
     if (hasDraft) {
       renderDraftDimensions(draft);
@@ -804,6 +806,7 @@ export function createUI({
   // One gizmo function at a time: a button is lit only while its mode is showing.
   // Pressing the lit button again hides the gizmo, so every button can be dark.
   function setGizmoState({ mode, visible }) {
+    if (inspector?.classList.contains("closing")) return;
     modeBtns.forEach((btn) => {
       const on = visible === true && btn.dataset.mode === mode;
       btn.classList.toggle('active', on);
@@ -814,12 +817,9 @@ export function createUI({
   // Values arrive in mm and are shown in the current unit. A field that has focus
   // is left alone so typing is never overwritten mid-edit.
   function setTransformValues(values) {
-    if (!transformSection) return;
-    if (!values) {
-      if (!inspector?.classList.contains("closing")) transformSection.hidden = true;
-      return;
-    }
-    transformSection.hidden = false;
+    if (!transformSection || inspector?.classList.contains("closing")) return;
+    transformSection.hidden = !values;
+    if (!values) return;
     const unit = getUnit(settings);
     if (transformUnitSize) transformUnitSize.textContent = unit;
     if (transformUnitPos) transformUnitPos.textContent = unit;
