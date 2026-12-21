@@ -2052,6 +2052,10 @@ section:first-child {
   cursor: pointer;
 }
 
+.lock-toggle[hidden] {
+  display: none;
+}
+
 .lock-toggle:hover {
   color: inherit;
   background: rgba(87, 96, 106, 0.1);

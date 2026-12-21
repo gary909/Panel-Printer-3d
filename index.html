@@ -102,14 +102,14 @@
     </nav>
 
         <aside id="toolbar">
-      <button id="shapes-toggle" class="shapes-toggle" type="button" aria-expanded="false" aria-controls="add-panel" data-tip="Show or hide the items you can add">
+      <button id="shapes-toggle" class="shapes-toggle" type="button" aria-expanded="false" aria-controls="add-panel" data-tip="Show or hide the items you can add" data-tip-brief="Add panel">
         <span>Add</span>
         <span class="chevron" aria-hidden="true">▸</span>
       </button>
       <div id="add-panel" hidden>
         <div id="add-tabs" role="tablist" aria-label="Add categories"></div>
         <div id="add-options" hidden>
-          <label class="add-option" data-tip="Subtract placed holes from the main panel automatically">
+          <label class="add-option" data-tip="Subtract placed holes from the main panel automatically" data-tip-brief="Auto-subtract">
             <input type="checkbox" id="auto-subtract-holes" checked />
             <span>Automatically subtract</span>
           </label>
@@ -119,13 +119,13 @@
     </aside>
 
     <div id="zoom-controls">
-      <button id="home-view" class="zoom-btn" type="button" data-tip="Reset to default view">⌂</button>
+      <button id="home-view" class="zoom-btn" type="button" data-tip="Reset to default view" data-tip-brief="Reset view">⌂</button>
       <button id="fit-view" class="zoom-btn" type="button" data-tip="Fit view" data-key="F">⛶︎</button>
       <button id="zoom-in" class="zoom-btn" type="button" data-tip="Zoom in" data-key="+">+</button>
       <button id="zoom-out" class="zoom-btn" type="button" data-tip="Zoom out" data-key="−">−</button>
-      <button id="projection-view" class="zoom-btn" type="button" data-tip="Switch to flat (orthographic) view" style="font-size:13px;font-weight:600">3D</button>
-      <button id="drop-to-plane" class="zoom-btn" type="button" data-tip="Drop to work plane" data-key="D" style="font-size:18px" disabled>⤓</button>
-      <button id="add-ruler" class="zoom-btn" type="button" data-tip="Add a measuring ruler to the work plane" aria-pressed="false">
+      <button id="projection-view" class="zoom-btn" type="button" data-tip="Switch to flat (orthographic) view" data-tip-brief="2D/3D view" style="font-size:13px;font-weight:600">3D</button>
+      <button id="drop-to-plane" class="zoom-btn" type="button" data-tip="Drop to work plane" data-tip-brief="Drop to plane" data-key="D" style="font-size:18px" disabled>⤓</button>
+      <button id="add-ruler" class="zoom-btn" type="button" data-tip="Add a measuring ruler to the work plane" data-tip-brief="Ruler" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-45 12 12)"><rect x="2.5" y="9" width="19" height="6" rx="1.2"/><path d="M6.5 9v2.4M10 9v3.2M13.5 9v2.4M17 9v3.2"/></g></svg>
       </button>
     </div>
@@ -158,7 +158,7 @@
           <div id="reference-image" hidden>
             <div class="row">
               <label>Image</label>
-              <button id="reference-upload" type="button" data-tip="PNG or JPG, up to 5 MB">Choose image...</button>
+              <button id="reference-upload" type="button" data-tip="PNG or JPG, up to 5 MB" data-tip-brief="Choose image">Choose image...</button>
               <input id="reference-file" type="file" accept="image/*" hidden />
             </div>
             <p id="reference-hint" class="hint">PNG or JPG, up to 5 MB</p>
@@ -193,15 +193,15 @@
             <label for="color">Color</label>
             <input id="color" type="color" value="#9ccbe8" />
           </div>
-          <div class="row js-shape-only" data-tip="Marks shapes as cutters — subtracted when their group is combined" data-key="H">
+          <div class="row js-shape-only" data-tip="Marks shapes as cutters — subtracted when their group is combined" data-tip-brief="Hole" data-key="H">
             <label for="hole">Hole</label>
             <input id="hole" type="checkbox" />
           </div>
-          <div class="row js-shape-only" data-tip="Shows the shape see-through so you can see what's behind or inside it">
+          <div class="row js-shape-only" data-tip="Shows the shape see-through so you can see what's behind or inside it" data-tip-brief="Transparent">
             <label for="transparent">Transparent</label>
             <input id="transparent" type="checkbox" />
           </div>
-          <div class="row js-shape-only" id="main-panel-row" data-tip="Reference panel for placement coordinates — only one shape can be the main panel">
+          <div class="row js-shape-only" id="main-panel-row" data-tip="Reference panel for placement coordinates — only one shape can be the main panel" data-tip-brief="Main panel">
             <label for="main-panel">Main panel</label>
             <input id="main-panel" type="checkbox" />
           </div>
