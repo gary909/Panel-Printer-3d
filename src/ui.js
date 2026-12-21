@@ -1128,10 +1128,11 @@ export function initTooltips() {
     const toolRow = document.querySelector("#inspector .tool-row");
     if (toolRow) {
       const r = rectFor(toolRow);
-      const modes = Array.from(toolRow.querySelectorAll("[data-mode]"))
-        .map((b) => `${b.dataset.tip} ${b.dataset.key || ""}`.trim())
-        .join(" · ");
-      if (r && modes) controls.push({ el: toolRow, r, region: "inspector", label: modes });
+      const parts = Array.from(toolRow.querySelectorAll("[data-mode]")).map((b) => ({
+        text: b.dataset.tip,
+        key: b.dataset.key,
+      }));
+      if (r && parts.length) controls.push({ el: toolRow, r, region: "inspector", parts });
     }
     const regionRank = { toolbar: 0, zoom: 1, viewcube: 2, inspector: 3 };
     controls.sort((a, b) =>
@@ -1168,10 +1169,23 @@ export function initTooltips() {
       leaders.appendChild(line);
     };
 
-    const addChip = (el) => {
+    const addChip = (el, parts = null) => {
       const chip = document.createElement("span");
       chip.className = "tip-chip";
-      chip.textContent = el.dataset.tipBrief || el.dataset.tip;
+      if (parts) {
+        parts.forEach((part, index) => {
+          if (index) chip.append(" · ");
+          chip.append(part.text);
+          if (part.key) {
+            const kbd = document.createElement("span");
+            kbd.className = "kbd";
+            kbd.textContent = part.key;
+            chip.appendChild(kbd);
+          }
+        });
+      } else {
+        chip.textContent = el.dataset.tipBrief || el.dataset.tip;
+      }
       if (el.dataset.key) {
         const kbd = document.createElement("span");
         kbd.className = "kbd";
@@ -1236,8 +1250,8 @@ export function initTooltips() {
       const cr = cube ? rectFor(cube) : null;
       const minTop = cr ? cr.bottom + leaderGap : margin;
       const placed = [];
-      inspectorControls.forEach(({ el, r, label }) => {
-        const { chip, w, h } = addChip(label ? { dataset: { tip: label } } : el);
+      inspectorControls.forEach(({ el, r, parts }) => {
+        const { chip, w, h } = addChip(el, parts);
         const right = panelLeft - leaderGap;
         let top = clamp({ left: right - w, top: r.top + r.height / 2 - h / 2, w, h }).top;
         top = Math.max(top, minTop);
