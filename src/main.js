@@ -36,24 +36,12 @@ import { createInteraction } from './interaction.js';
 import { createUI, createSettingsPanel, initTooltips } from './ui.js';
 import { createHistory } from './history.js';
 import { serializeScene, deserializeScene } from './save.js';
-import {
-  createProject,
-  deleteProject,
-  getProject,
-  listProjects,
-  loadProjectScene,
-  renameProject,
-  saveProjectScene,
-  flushProjectScene,
-  setActiveProjectId,
-} from './projects.js';
+import { createProjectController } from './projectController.js';
 import { playIntro } from './intro.js';
 import { createHome } from './home.js';
-import { createSaveAsDialog } from './saveAs.js';
 import { createTextDialog } from './textDialog.js';
 import { createLicencesDialog } from './licencesDialog.js';
 import { createPanelDialog } from './createPanelDialog.js';
-import { gridFitForPreset } from './panelPresets.js';
 import { createTextMesh, rebuildTextMesh, rebuildTextMeshSync, DEFAULT_TEXT_PARAMS, TEXT_PARAM_SPECS } from './text.js';
 import { loadImportedFile } from './importer.js';
 import { updateGrid, updateGridLod, gridFamily, controlInk, IMPERIAL_GRID_SIZE } from './grid.js';
@@ -327,7 +315,7 @@ function isTextEntryFocused() {
 // Actions that operate on the editor camera or shapes wait while the launcher
 // owns the screen or while a placement ghost is following the pointer.
 function canUseSceneMenu() {
-  return Boolean(currentProjectId) && !isHomeOpen() && !placement;
+  return Boolean(projects.session.currentProjectId) && !isHomeOpen() && !placement;
 }
 
 window.panelPrinter?.menu?.onAction?.((action) => {
@@ -406,28 +394,28 @@ window.panelPrinter?.menu?.onAction?.((action) => {
     return;
   }
   if (action === 'new-panel') {
-    createNewPanel();
+    projects.createNewPanel();
     return;
   }
   if (action === 'projects') {
-    goHome();
+    projects.goHome();
     return;
   }
-  if (!currentProjectId || isHomeOpen()) return;
+  if (!projects.session.currentProjectId || isHomeOpen()) return;
   if (action === 'show-controls') {
     toggleHelpBar();
     return;
   }
   if (action === 'save') {
-    saveProjectNow();
+    projects.saveProjectNow();
     return;
   }
   if (action === 'save-as') {
-    openSaveAsDialog();
+    projects.openSaveAsDialog();
     return;
   }
   if (action === 'import-model') {
-    openImportPicker();
+    projects.openImportPicker();
     return;
   }
   if (action === 'export-model') {
@@ -538,7 +526,7 @@ const history = createHistory();
 function commitHistory(command, { refresh = false, measure = false, ruler = false } = {}) {
   if (command) history.push(command);
   updateHistoryUI();
-  scheduleSave();
+  projects.scheduleSave();
   if (refresh) ui.refresh();
   if (measure) updateMeasure();
   if (ruler) updateRuler();
@@ -558,14 +546,6 @@ let gesture = null;
 let shiftHeld = false;
 let clipboard = null;
 
-let saveTimer = null;
-// The project currently open in the editor; autosave targets it. Null while the
-// launcher is showing and no panel has been opened yet.
-let currentProjectId = null;
-// The open project's saved name. The rename field edits a draft that is written
-// back through commitProjectName() on Save, Enter, or when leaving the editor.
-let projectName = '';
-
 function getMeshes(object) {
   if (object.isMesh) return [object];
   const meshes = [];
@@ -573,18 +553,6 @@ function getMeshes(object) {
     if (o.isMesh) meshes.push(o);
   });
   return meshes;
-}
-
-function scheduleSave() {
-  // Every persisted edit can also move or rebuild selected geometry, so the
-  // shared bounds cache is invalidated before the debounced write.
-  invalidateSelectionBounds();
-  if (!currentProjectId) return;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    saveProjectScene(currentProjectId, state.shapes);
-  }, 300);
 }
 
 // The export dialog pulls in STL/OBJ/GLTF/3MF/fflate code. Load it the first
@@ -716,6 +684,40 @@ const interaction = createInteraction({
   onPlacementMove: (raycaster, event) => updatePlacementFromEvent(event),
   onPlacementConfirm: confirmPlacement,
   onPlacementCancel: cancelPlacement,
+});
+
+// Project lifecycle and autosave are owned by projectController.js. The Home and
+// panel-dialog objects are created later; these callbacks are only invoked after
+// initialization, so the closures safely refer to them.
+const projects = createProjectController({
+  state,
+  scene,
+  settings,
+  interaction,
+  history,
+  ui,
+  cameraView,
+  isHomeOpen,
+  canUseSceneMenu,
+  getMeshes,
+  removeShape,
+  refreshMeshAppearance,
+  applyOnTopGhosts,
+  findMainPanel,
+  addShape,
+  cancelPlacement,
+  hideCoordinateGuide,
+  updateHistoryUI,
+  updateMeasure,
+  updateDropButton,
+  syncMenuContext,
+  updateSetting,
+  invalidateSelectionBounds,
+  openExportDialog,
+  showHome: (options) => home.show(options),
+  hideHome: () => home.hide(),
+  refreshHome: () => home.refresh(),
+  openPanelDialog: () => panelDialog.open(),
 });
 
 transformControls.addEventListener('dragging-changed', (event) => {
@@ -1523,7 +1525,7 @@ function onToggleMainPanel(enabled) {
     redo: () => applyMainPanelFlag(target, enabled),
   });
   ui.refresh();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 async function importModel(file) {
@@ -1536,7 +1538,7 @@ async function importModel(file) {
     history.push(commandAdd(wrapper));
     updateHistoryUI();
     frameObjects([wrapper]);
-    scheduleSave();
+    projects.scheduleSave();
   } catch (error) {
     console.error('Import failed:', error);
     alert(error.message || 'Could not import that file.');
@@ -1612,7 +1614,7 @@ function applyLock(objects, locked) {
   });
   syncGizmo();
   ui.refresh();
-  scheduleSave();
+  projects.scheduleSave();
   syncMenuContext();
 }
 
@@ -1909,7 +1911,7 @@ function performUndo() {
   interaction.setSelected([]);
   applyOnTopGhosts();
   updateHistoryUI();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 function performRedo() {
@@ -1918,7 +1920,7 @@ function performRedo() {
   interaction.setSelected([]);
   applyOnTopGhosts();
   updateHistoryUI();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 // ---- inspector actions ------------------------------------------------------
@@ -1994,7 +1996,7 @@ function rebuildShape(mesh, params) {
   rebuildTextMesh(mesh, params).then(() => {
     ui.refresh();
     updateMeasure();
-    scheduleSave();
+    projects.scheduleSave();
   });
   return true;
 }
@@ -2023,7 +2025,7 @@ function onParamChange(params, operandKey = null) {
   }
   rebuildShape(mesh, next);
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 function onParamCommit() {
@@ -2068,7 +2070,7 @@ function onReferenceParam(patch, commit = false) {
   rebuildShapeGeometry(mesh, { ...mesh.userData.params, ...patch });
   if (patch.onTop !== undefined) applyOnTopGhosts();
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
   if (commit) commitReferenceGesture();
 }
 
@@ -2488,7 +2490,7 @@ function onNudge(dx, dz) {
   // The render loop no longer recomputes these fields every frame, so each nudge
   // updates them directly.
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 function onNudgeEnd() {
@@ -2706,7 +2708,7 @@ function commitTransformGesture() {
   ui.refresh();
   updateMeasure();
   clearMoveCoordinateGuide();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 // ---- resize frame -----------------------------------------------------------
@@ -2973,7 +2975,7 @@ function restoreRotateStates(states) {
   syncGizmo();
   ui.refresh();
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 const LINE_Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -2997,7 +2999,7 @@ function restoreLineEndpointState(mesh, state) {
   mesh.scale.copy(state.scale);
   ui.refresh();
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 function startLineEndpointDrag(id, raycaster) {
@@ -3069,7 +3071,7 @@ function endLineEndpointDrag() {
   setHoveredLineHandle(lineHandles, null);
   ui.refresh();
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 function frameDragStart(id, raycaster, event) {
@@ -3195,7 +3197,7 @@ function restoreFrameStates(states) {
   syncGizmo();
   ui.refresh();
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 function frameDragEnd() {
@@ -3228,7 +3230,7 @@ function frameDragEnd() {
     }
     ui.refresh();
     updateMeasure();
-    scheduleSave();
+    projects.scheduleSave();
     return;
   }
   const { snapshots } = frameDrag;
@@ -3259,7 +3261,7 @@ function frameDragEnd() {
   }
   ui.refresh();
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 
@@ -3338,20 +3340,20 @@ function endBodyDrag() {
         objects.forEach((object, i) => applyTransform(object, before[i]));
         ui.refresh();
         updateMeasure();
-        scheduleSave();
+        projects.scheduleSave();
       },
       redo: () => {
         objects.forEach((object, i) => applyTransform(object, after[i]));
         ui.refresh();
         updateMeasure();
-        scheduleSave();
+        projects.scheduleSave();
       },
     });
     updateHistoryUI();
   }
   ui.refresh();
   updateMeasure();
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 // Draw the readout value into the ruler's chip, styled exactly like the
@@ -3619,7 +3621,7 @@ function alignSelection(axis, mode) {
     });
     updateHistoryUI();
   }
-  scheduleSave();
+  projects.scheduleSave();
 }
 
 // Move each selected object straight down so its lowest point rests on the work plane.
@@ -3641,7 +3643,7 @@ function dropSelection() {
       redo: () => objects.forEach((o, i) => applyTransform(o, after[i])),
     });
     updateHistoryUI();
-    scheduleSave();
+    projects.scheduleSave();
   }
   ui.refresh();
   updateMeasure();
@@ -3733,7 +3735,7 @@ function syncMenuContext() {
   const selected = state.selected;
   const ready = canUseSceneMenu();
   window.panelPrinter?.menu?.syncContext?.({
-    hasProject: Boolean(currentProjectId),
+    hasProject: Boolean(projects.session.currentProjectId),
     onHome,
     canDuplicate: ready && selected.length > 0,
     canGroup: ready && selected.length >= 2 && !lockedSelection(),
@@ -3778,201 +3780,6 @@ function renderSnapOptions() {
   select.value = String(state.snap);
 }
 
-// ---- projects & launcher ----------------------------------------------------
-
-const projectNameInput = document.getElementById('project-name');
-const saveBtn = document.getElementById('save');
-const saveAsBtn = document.getElementById('save-as');
-const saveFeedbackTimers = new WeakMap();
-
-function clearScene() {
-  cancelPlacement();
-  hideCoordinateGuide();
-  [...state.shapes].forEach(removeShape);
-  state.shapes.length = 0;
-  interaction.setSelected([]);
-  history.clear();
-  updateHistoryUI();
-}
-
-async function loadProjectIntoState(id) {
-  if (!id) return false;
-  const project = getProject(id);
-  const loaded = await loadProjectScene(id);
-  if (loaded.readOnly) {
-    const name = (project && project.name) || 'This panel';
-    window.alert(
-      loaded.reason === 'newer'
-        ? `“${name}” was saved by a newer version of Panel Printer 3D (project format v${loaded.newerVersion}). Update the app to open it — the saved project has not been changed.`
-        : `“${name}” could not be read and has been left unchanged. You can delete it from My Projects.`,
-    );
-    return false;
-  }
-  const objects = loaded.objects;
-  currentProjectId = id;
-  projectName = (project && project.name) || 'Untitled panel';
-  projectNameInput.value = projectName;
-  saveBtn.disabled = false;
-  saveAsBtn.disabled = false;
-  setActiveProjectId(id);
-  clearScene();
-  objects.forEach((object) => {
-    scene.add(object);
-    state.shapes.push(object);
-    getMeshes(object).forEach(refreshMeshAppearance);
-  });
-  applyOnTopGhosts();
-  ui.refresh();
-  updateMeasure();
-  updateDropButton();
-  return true;
-}
-
-async function openProject(id) {
-  if (!id) return false;
-  // Coming from the launcher: start from the 3D perspective home view so a new
-  // or reopened panel always tilts up into the flat 2D plan view.
-  if (document.body.classList.contains("home-open")) cameraView.resetToHomePerspective();
-  if (!(await loadProjectIntoState(id))) return false;
-  const panel = findMainPanel() || state.shapes[0];
-  if (panel) cameraView.enterPanelPlanView(panel);
-  home.hide();
-  syncMenuContext();
-  return true;
-}
-
-let projectExportPending = false;
-
-async function exportProjectFromHome(id, trigger, options = {}) {
-  if (!id || projectExportPending) return;
-  projectExportPending = true;
-  try {
-    if (!(await loadProjectIntoState(id))) return;
-    await openExportDialog({ returnFocus: options.restoreFocus === false ? null : trigger });
-  } finally {
-    projectExportPending = false;
-  }
-}
-
-async function createNewPanel() {
-  // Starting another panel straight from the editor still commits the current
-  // name/scene first; the launcher path has already done the same in goHome().
-  if (currentProjectId) {
-    commitProjectName();
-    flushSave();
-  }
-  cameraView.resetToHomePerspective();
-  const entry = createProject();
-  // Ask for the panel base size over the empty 3D scene.
-  if (await openProject(entry.id)) panelDialog.open();
-}
-
-// A home template already carries its dimensions, so create the panel straight
-// away. Rack templates also grow the work grid to fit.
-async function createPanelFromTemplate(template) {
-  if (template.fitGrid) {
-    const changes = gridFitForPreset(template, settings);
-    if (Object.keys(changes).length) updateSetting(changes);
-  }
-  const entry = createProject();
-  if (!(await openProject(entry.id))) return;
-  const panel = addShape(
-    template.rack ? 'rackPanel' : 'box',
-    { w: template.w, h: template.h, d: template.d },
-    { mainPanel: true }
-  );
-  cameraView.enterPanelPlanView(panel);
-}
-
-// Trim the draft name; an empty field keeps the last saved name so a stray
-// backspace cannot erase it.
-function normalizeProjectName(value) {
-  const trimmed = value.trim().replace(/\s+/g, ' ');
-  return trimmed || projectName;
-}
-
-function commitProjectName() {
-  if (!currentProjectId) return;
-  const name = normalizeProjectName(projectNameInput.value);
-  projectNameInput.value = name;
-  if (!name || name === projectName) return;
-  projectName = name;
-  renameProject(currentProjectId, name);
-}
-
-function flushSave() {
-  clearTimeout(saveTimer);
-  saveTimer = null;
-  if (currentProjectId) saveProjectScene(currentProjectId, state.shapes);
-}
-
-function flashSaved(button, label) {
-  if (!button) return;
-  if (!button.dataset.defaultLabel) button.dataset.defaultLabel = button.textContent;
-  button.textContent = label;
-  button.classList.add('saved');
-  clearTimeout(saveFeedbackTimers.get(button));
-  const timer = setTimeout(() => {
-    saveFeedbackTimers.delete(button);
-    button.textContent = button.dataset.defaultLabel;
-    button.classList.remove('saved');
-  }, 1500);
-  saveFeedbackTimers.set(button, timer);
-}
-
-function saveProjectNow() {
-  if (!currentProjectId || document.body.classList.contains('home-open')) return;
-  commitProjectName();
-  flushSave();
-  flashSaved(saveBtn, 'Saved ✓');
-}
-
-// A fresh copy name that will not collide with an existing panel.
-function suggestCopyName() {
-  const base = `${normalizeProjectName(projectNameInput.value)} copy`;
-  const names = new Set(listProjects().map((project) => project.name || ''));
-  if (!names.has(base)) return base;
-  let copy = 2;
-  while (names.has(`${base} ${copy}`)) copy += 1;
-  return `${base} ${copy}`;
-}
-
-function saveProjectAs(name) {
-  if (!currentProjectId) return;
-  // Keep the original panel's pending rename and scene before copying.
-  commitProjectName();
-  flushSave();
-  const entry = createProject(name);
-  saveProjectScene(entry.id, state.shapes);
-  // Continue editing the copy; the original stays as it was.
-  currentProjectId = entry.id;
-  projectName = name;
-  projectNameInput.value = name;
-  flashSaved(saveAsBtn, 'Saved as ✓');
-}
-
-function openSaveAsDialog() {
-  if (!currentProjectId || isHomeOpen()) return;
-  saveAsDialog.open(suggestCopyName());
-}
-
-function openImportPicker() {
-  if (!canUseSceneMenu()) return;
-  const importBtn = document.getElementById('import');
-  if (!importBtn || importBtn.disabled) return;
-  importBtn.click();
-}
-
-function goHome() {
-  cancelPlacement();
-  hideCoordinateGuide();
-  commitProjectName();
-  flushSave();
-  interaction.setSelected([]);
-  home.show();
-  syncMenuContext();
-}
-
 // The editor boots empty and stays behind the launcher: the splash plays, then
 // the user picks an existing panel or creates a new one.
 renderSnapOptions();
@@ -3983,25 +3790,13 @@ helpTips = initTooltips();
 
 const home = createHome({
   settings,
-  onOpen: openProject,
-  onCreate: createNewPanel,
-  onTemplate: createPanelFromTemplate,
-  onExport: exportProjectFromHome,
-  onDelete: (id) => {
-    if (id === currentProjectId) {
-      currentProjectId = null;
-      projectName = '';
-      projectNameInput.value = '';
-      saveBtn.disabled = true;
-      saveAsBtn.disabled = true;
-    }
-    deleteProject(id);
-    home.refresh();
-    syncMenuContext();
-  },
+  onOpen: projects.openProject,
+  onCreate: projects.createNewPanel,
+  onTemplate: projects.createPanelFromTemplate,
+  onExport: projects.exportProjectFromHome,
+  onDelete: projects.deleteProjectById,
 });
 
-const saveAsDialog = createSaveAsDialog({ onSave: saveProjectAs });
 const textDialog = createTextDialog({ onSubmit: addTextShape });
 
 const panelDialog = createPanelDialog({
@@ -4013,44 +3808,6 @@ const panelDialog = createPanelDialog({
     // Tilt up into the flat 2D plan view of the new panel.
     cameraView.enterPanelPlanView(panel);
   },
-});
-
-document.getElementById('home-btn')?.addEventListener('click', goHome);
-
-projectNameInput.addEventListener('focus', () => projectNameInput.select());
-projectNameInput.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    commitProjectName();
-    projectNameInput.blur();
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    projectNameInput.value = projectName;
-    projectNameInput.blur();
-  }
-});
-projectNameInput.addEventListener('blur', () => {
-  // Leaving the field empty restores the saved name rather than clearing it.
-  if (!projectNameInput.value.trim()) projectNameInput.value = projectName;
-});
-saveBtn.addEventListener('click', saveProjectNow);
-saveAsBtn.addEventListener('click', openSaveAsDialog);
-
-// Ctrl/Cmd+S saves immediately. The scene shortcuts ignore keys typed into
-// inputs, so this works while the rename field still has focus.
-document.addEventListener('keydown', (event) => {
-  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
-  if (!currentProjectId || document.body.classList.contains('home-open')) return;
-  event.preventDefault();
-  saveProjectNow();
-});
-
-// Last-chance save while the window unloads; on the Electron file store this
-// is a synchronous IPC write, so the final edit reaches disk before closing.
-window.addEventListener('beforeunload', () => {
-  clearTimeout(saveTimer);
-  saveTimer = null;
-  if (currentProjectId) flushProjectScene(currentProjectId, state.shapes);
 });
 
 // `?nointro` skips the splash (handy for screenshots and quick reloads).
