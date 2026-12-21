@@ -2518,6 +2518,7 @@ section:first-child {
   display: grid;
   place-items: center;
   height: 56px;
+  perspective: 360px;
   margin-bottom: 2px;
   border-radius: 8px;
   background: linear-gradient(135deg, rgba(255, 209, 102, 0.34), rgba(179, 50, 127, 0.2));
@@ -2527,6 +2528,14 @@ section:first-child {
   display: block;
   width: calc(100% - 6px);
   height: 46px;
+}
+
+.template-thumb svg,
+.project-thumb svg,
+.project-preview {
+  transform-origin: center;
+  transform-style: preserve-3d;
+  will-change: transform;
 }
 
 .template-panel {
@@ -2602,6 +2611,7 @@ section:first-child {
   place-items: center;
   height: 84px;
   overflow: hidden;
+  perspective: 360px;
   border-radius: 9px;
   background: linear-gradient(135deg, rgba(255, 209, 102, 0.38), rgba(179, 50, 127, 0.26));
 }

@@ -7,6 +7,20 @@ import { rackEarSlots } from './rackEarLayout.js';
 const PAGE_FADE_MS = 280;
 const ENTRANCE_BUDGET_MS = 860;
 const ENTRANCE_REDUCED_BUDGET_MS = 610;
+const THUMB_SPIN_MS = 6000;
+const THUMB_SPIN_REDUCED_MS = 2800;
+const THUMB_SETTLE_MS = 220;
+const THUMB_SPIN_FRAMES = [
+  { transform: "rotateX(0deg) rotateY(0deg)" },
+  { transform: "rotateX(7deg) rotateY(90deg)" },
+  { transform: "rotateX(0deg) rotateY(180deg)" },
+  { transform: "rotateX(-7deg) rotateY(270deg)" },
+  { transform: "rotateX(0deg) rotateY(360deg)" },
+];
+const THUMB_REDUCED_FRAMES = [
+  { transform: "rotateX(1deg) rotateY(-14deg)" },
+  { transform: "rotateX(-1deg) rotateY(14deg)" },
+];
 
 function editedLabel(timestamp) {
   if (!timestamp) return 'Never edited';
@@ -111,10 +125,79 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
   let hideTimer = null;
   // Staggered compositor-only launcher entrance, replayed whenever Home opens.
   let entranceAnimations = [];
+  const thumbSpins = new Map();
 
   function cancelHomeEntrance() {
     entranceAnimations.forEach((animation) => animation.cancel());
     entranceAnimations = [];
+  }
+
+  function thumbTarget(card) {
+    return card.querySelector(".template-thumb svg, .project-thumb .project-preview, .project-thumb > svg");
+  }
+
+  function cancelThumbSpin(card) {
+    const state = thumbSpins.get(card);
+    if (!state) return;
+    if (state.animation) state.animation.cancel();
+    if (state.settle) state.settle.cancel();
+    thumbSpins.delete(card);
+  }
+
+  function cancelAllThumbSpins() {
+    for (const state of thumbSpins.values()) {
+      if (state.animation) state.animation.cancel();
+      if (state.settle) state.settle.cancel();
+    }
+    thumbSpins.clear();
+  }
+
+  function startThumbSpin(card) {
+    const target = thumbTarget(card);
+    if (!target || typeof target.animate !== "function") return;
+    cancelThumbSpin(card);
+    const reduce = typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animation = target.animate(
+      reduce ? THUMB_REDUCED_FRAMES : THUMB_SPIN_FRAMES,
+      reduce
+        ? { duration: THUMB_SPIN_REDUCED_MS, iterations: Infinity, direction: "alternate", easing: "ease-in-out" }
+        : { duration: THUMB_SPIN_MS, iterations: Infinity, easing: "linear" }
+    );
+    thumbSpins.set(card, { target, animation, settle: null });
+  }
+
+  function stopThumbSpin(card) {
+    const state = thumbSpins.get(card);
+    if (!state || !state.animation) return;
+    const current = getComputedStyle(state.target).transform;
+    state.animation.cancel();
+    if (!current || current === "none") {
+      thumbSpins.delete(card);
+      return;
+    }
+    const settle = state.target.animate(
+      [{ transform: current }, { transform: "rotateX(0deg) rotateY(0deg)" }],
+      { duration: THUMB_SETTLE_MS, easing: "cubic-bezier(0.2, 0.75, 0.25, 1)" }
+    );
+    state.animation = null;
+    state.settle = settle;
+    settle.addEventListener("finish", () => {
+      if (thumbSpins.get(card) !== state) return;
+      settle.cancel();
+      thumbSpins.delete(card);
+    }, { once: true });
+  }
+
+  function wireThumbSpin(card) {
+    card.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "touch") return;
+      startThumbSpin(card);
+    });
+    card.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "touch") return;
+      stopThumbSpin(card);
+    });
   }
 
   function animateHomeItem(el, { delay = 0, duration = 220, offset = 10 } = {}) {
@@ -210,7 +293,10 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
         img.alt = '';
         img.decoding = 'async';
         img.onload = () => {
-          if (card.isConnected) thumb.replaceChildren(img);
+          if (card.isConnected) {
+            thumb.replaceChildren(img);
+            if (card.matches(":hover")) startThumbSpin(card);
+          }
         };
         img.src = url;
       })
@@ -248,6 +334,7 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
     card.appendChild(open);
     card.appendChild(exportBtn);
     card.appendChild(remove);
+    wireThumbSpin(card);
     return card;
   }
 
@@ -265,6 +352,7 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
     card.querySelector('.template-name').textContent = template.name;
     card.querySelector('.template-size').textContent = formatPanelSize(template, settings);
     card.addEventListener('click', () => onTemplate(template));
+    wireThumbSpin(card);
     return card;
   }
 
@@ -333,6 +421,7 @@ export function createHome({ settings, onOpen, onCreate, onDelete, onTemplate, o
     hideTimer = setTimeout(() => {
       hideTimer = null;
       cancelHomeEntrance();
+      cancelAllThumbSpins();
       root.hidden = true;
     }, pageFadeMs());
   }
