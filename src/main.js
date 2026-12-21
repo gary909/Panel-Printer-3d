@@ -25,7 +25,8 @@ import {
 import { SHAPE_FACTORIES, SHAPE_DEFS, rebuildShapeGeometry, bakeScaleIntoParams } from './shapes.js';
 import { booleanOperation, combineGroupToMesh, evaluateGeometries } from './booleans.js';
 import { createResizeFrame, updateResizeFrame, pickResizeHandle, setHoveredResizeHandle, setResizeFrameInk, showResizeMeasures, hideResizeMeasures, showRotationChip, hideRotationChip } from './resizeFrame.js';
-import { unionBounds, cornerPoints, cornerTarget, heightTarget, applyCornerScale, applyHeightScale, resetSnapshots, EDGE_HANDLES, edgeTarget } from './selectionResize.js';
+import { cornerPoints, cornerTarget, heightTarget, applyCornerScale, applyHeightScale, resetSnapshots, EDGE_HANDLES, edgeTarget } from './selectionResize.js';
+import { createSelectionBounds } from './selectionBounds.js';
 import { createRotationHandles, updateRotationHandles, pickRotationHandle, setHoveredRotationHandle, setRotationHandlesInk } from './rotationHandles.js';
 import { createLineHandles, updateLineHandles, pickLineHandle, setHoveredLineHandle, setLineHandlesInk, updateLineStart, hideLineStart } from './lineHandles.js';
 import { createRuler } from './ruler.js';
@@ -735,6 +736,18 @@ const state = {
   snap: 1,
 };
 
+// Selection bounds are shared by the resize frame, measurement fields and move
+// guide. They are invalidated on selection/shape changes and recomputed on demand.
+const selectionBoundsCache = createSelectionBounds({ getSelection: () => state.selected });
+
+function invalidateSelectionBounds() {
+  selectionBoundsCache.invalidate();
+}
+
+function getSelectionBounds() {
+  return selectionBoundsCache.get();
+}
+
 const history = createHistory();
 
 // The drop button starts disabled (markup) and follows the selection state.
@@ -769,6 +782,9 @@ function getMeshes(object) {
 }
 
 function scheduleSave() {
+  // Every persisted edit can also move or rebuild selected geometry, so the
+  // shared bounds cache is invalidated before the debounced write.
+  invalidateSelectionBounds();
   if (!currentProjectId) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -832,6 +848,7 @@ const interaction = createInteraction({
   state,
   onSelectionChange: () => {
     pruneFreshShapes();
+    invalidateSelectionBounds();
     ui.refresh();
     syncGizmo();
     updateMeasure();
@@ -1486,7 +1503,7 @@ function updateMoveCoordinateGuide() {
     clearMoveCoordinateGuide();
     return;
   }
-  const box = unionBounds(state.selected);
+  const box = getSelectionBounds();
   if (box.isEmpty()) {
     clearMoveCoordinateGuide();
     return;
@@ -2682,6 +2699,9 @@ function onNudge(dx, dz) {
     o.position.z += dz;
   });
   updateMoveCoordinateGuide();
+  // The render loop no longer recomputes these fields every frame, so each nudge
+  // updates them directly.
+  updateMeasure();
   scheduleSave();
 }
 
@@ -2780,14 +2800,17 @@ function roundedRect(ctx, x, y, w, h, r) {
 // Live measurement label, attached above the selected object (billboard sprite).
 // Fixed-width fields + a fixed number of lines so the label never changes size.
 // W/D/H and X/Y/Z of the selection, shown in the inspector Size & Position block.
-// Cheap enough to run every frame: the UI only rewrites fields that changed.
+// Called from mutation paths; the UI only rewrites fields whose text changed.
 function updateMeasure() {
+  // Called by mutation paths, not by the render loop. Invalidating here keeps
+  // the fields correct even when a command updates geometry before saving.
+  invalidateSelectionBounds();
   const primary = state.selected[0];
   if (!primary) {
     ui.setTransformValues(null);
     return;
   }
-  const box = unionBounds(state.selected);
+  const box = getSelectionBounds();
   if (box.isEmpty()) {
     ui.setTransformValues(null);
     return;
@@ -2813,7 +2836,7 @@ function beginTransformGesture(kind) {
   if (transformGesture) commitTransformGesture();
   transformGesture = {
     kind,
-    box: unionBounds(state.selected),
+    box: getSelectionBounds().clone(),
     origin: state.selected[0].position.clone(),
     entries: state.selected.map((object) => ({
       object,
@@ -2942,7 +2965,7 @@ function rotationKeyForHandle(id) {
 function updateFrameFromSelection() {
   // Freeze the frame while a rotation drag runs: the world AABB grows as the
   // selection turns, which would make the handles slide under the pointer.
-  const box = frameDrag && frameDrag.rotate ? frameDrag.box : state.selected.length ? unionBounds(state.selected) : null;
+  const box = frameDrag && frameDrag.rotate ? frameDrag.box : state.selected.length ? getSelectionBounds() : null;
   const selected = selectionFrameVisible();
   const line = selected ? selectedLineMarking() : null;
   const showArrows = rotationArrowsVisible(selected);
@@ -3093,7 +3116,7 @@ function frameHandleHover(id) {
             ? "ew-resize"
             : "nwse-resize";
     renderer.domElement.style.cursor = cursor;
-    showHandleRuler(id, unionBounds(state.selected));
+    showHandleRuler(id, getSelectionBounds());
   } else {
     renderer.domElement.style.cursor = "";
     hideResizeMeasures(resizeFrame);
@@ -3270,7 +3293,7 @@ function frameDragStart(id, raycaster, event) {
   }
   if (selectionFrameVisible() === false) return;
   activeHandle = id;
-  const box = unionBounds(state.selected);
+  const box = getSelectionBounds().clone();
   frameDrag = {
     id,
     box,
@@ -3370,7 +3393,7 @@ function frameDragMove(raycaster, event) {
     applyCornerScale(snapshots, new THREE.Vector3(target.anchorX, box.min.y, target.anchorZ), sx, sz);
     snapBasesToPlane(snapshots);
   }
-  showHandleRuler(id, unionBounds(state.selected));
+  showHandleRuler(id, getSelectionBounds());
   updateMeasure();
 }
 
@@ -4278,8 +4301,6 @@ function animate() {
   controls.update();
   updateGridLod(gridGroup, camera, renderer.domElement.clientHeight);
   updateFrameFromSelection();
-  // Keeps the inspector's Size & Position fields in step with everything else.
-  updateMeasure();
   // Ruler plates keep a constant size on screen.
   ruler.update(camera, renderer.domElement.clientHeight);
   // Keeps the placement ghost pinned under the pointer while the camera moves.
