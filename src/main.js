@@ -61,7 +61,6 @@ import { loadImportedFile } from './importer.js';
 import { updateGrid, updateGridLod, gridFamily, controlInk, IMPERIAL_GRID_SIZE } from './grid.js';
 import { processImageFile, applyReferenceMaterial } from './reference.js';
 import { loadSettings, saveSettings, getUnit, formatLength, SNAP_VALUES, snapLabel, UNIT_VALUES } from './settings.js';
-import { createExporter } from './exporter.js';
 import { CHIP_PX_H, worldPerPixel } from './screenScale.js';
 
 const container = document.getElementById('app');
@@ -649,7 +648,7 @@ window.panelPrinter?.menu?.onAction?.((action) => {
     return;
   }
   if (action === 'export-model') {
-    openExportDialog();
+    openEditorExportDialog();
     return;
   }
   if (!canUseSceneMenu()) return;
@@ -750,6 +749,18 @@ function getSelectionBounds() {
 
 const history = createHistory();
 
+// Most editing commands share the same completion sequence. Centralising it
+// keeps every command consistent: history first, then history UI, then autosave,
+// with optional command-specific refreshes.
+function commitHistory(command, { refresh = false, measure = false, ruler = false } = {}) {
+  if (command) history.push(command);
+  updateHistoryUI();
+  scheduleSave();
+  if (refresh) ui.refresh();
+  if (measure) updateMeasure();
+  if (ruler) updateRuler();
+}
+
 // The drop button starts disabled (markup) and follows the selection state.
 updateDropButton();
 
@@ -793,9 +804,33 @@ function scheduleSave() {
   }, 300);
 }
 
-// The export dialog lives in its own module; it only needs to read the scene
-// state and to walk an object's meshes.
-const exporter = createExporter({ getState: () => state, getMeshes });
+// The export dialog pulls in STL/OBJ/GLTF/3MF/fflate code. Load it the first
+// time Export is used so the editor's initial bundle stays focused on editing.
+let exporter = null;
+let exporterPromise = null;
+
+function loadExporter() {
+  if (!exporterPromise) {
+    exporterPromise = import('./exporter.js').then(({ createExporter }) => {
+      exporter = createExporter({ getState: () => state, getMeshes });
+      return exporter;
+    }).catch((error) => {
+      exporterPromise = null;
+      throw error;
+    });
+  }
+  return exporterPromise;
+}
+
+async function openExportDialog(options = {}) {
+  const instance = await loadExporter();
+  instance.open(options);
+}
+
+function openEditorExportDialog() {
+  if (!canUseSceneMenu()) return;
+  openExportDialog();
+}
 
 // Which Add-panel item is currently being placed (drives its button highlight,
 // including after the list re-renders for a tab change).
@@ -814,7 +849,7 @@ const ui = createUI({
   onDelete,
   onToggleLock,
   onBoolean,
-  onExport: () => exporter.open(),
+  onExport: () => openExportDialog(),
   onImport: importModel,
   onReferenceImage,
   onReferenceParam,
@@ -935,27 +970,21 @@ transformControls.addEventListener('mouseUp', () => {
     // On a scale gesture, fold the gizmo scale into the shape's dimensions so the
     // inspector Width/Height/Depth stay in sync, then reset the scale to 1×.
     if (transformed && gesture && gesture.mode === 'scale' && gesture.startParams && bakeScaleIntoParams(obj)) {
-      history.push(
+      commitHistory(
         commandScaleBake(
           obj,
           { params: gesture.startParams, transform: gizmoBefore },
           { params: { ...obj.userData.params }, transform: captureTransform(obj) }
-        )
+        ),
+        { refresh: true, measure: true, ruler: true },
       );
-      updateHistoryUI();
-      scheduleSave();
-      ui.refresh();
-      updateMeasure();
-      updateRuler();
       gizmoBefore = null;
       gesture = null;
       return;
     }
 
     if (transformed) {
-      history.push(commandTransform(obj, gizmoBefore, after));
-      updateHistoryUI();
-      scheduleSave();
+      commitHistory(commandTransform(obj, gizmoBefore, after));
     }
   }
   gizmoBefore = null;
@@ -980,9 +1009,7 @@ function commitShape(mesh, options = {}) {
   if (options.select !== false) interaction.setSelected([mesh]);
   else ui.refresh();
   markFreshShapes([mesh]);
-  history.push(commandAdd(mesh));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandAdd(mesh));
   return mesh;
 }
 
@@ -2130,9 +2157,7 @@ function onScaleCommit() {
   scaleBefore = null;
 
   if (meshes.some((m, i) => !before[i].equals(after[i]))) {
-    history.push(commandScale(meshes, before, after));
-    updateHistoryUI();
-    scheduleSave();
+    commitHistory(commandScale(meshes, before, after));
   }
 }
 
@@ -2155,9 +2180,7 @@ function onColorCommit() {
   colorBefore = null;
 
   if (meshes.some((m, i) => before[i] !== after[i])) {
-    history.push(commandColor(meshes, before, after));
-    updateHistoryUI();
-    scheduleSave();
+    commitHistory(commandColor(meshes, before, after));
   }
 }
 
@@ -2279,9 +2302,7 @@ async function onReferenceImage(file) {
   }
   rebuildShapeGeometry(mesh, params);
   updateMeasure();
-  history.push(commandReshape(mesh, before, { ...mesh.userData.params }));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandReshape(mesh, before, { ...mesh.userData.params }));
 }
 
 // ---- fresh shapes -----------------------------------------------------------
@@ -2388,9 +2409,7 @@ function onToggleHole(isHole) {
   if (!meshes.length) return;
   const before = meshes.map((m) => !m.userData.solid);
   meshes.forEach((m) => setHole(m, isHole));
-  history.push(commandHole(meshes, before, meshes.map(() => isHole)));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandHole(meshes, before, meshes.map(() => isHole)));
 }
 
 function onToggleTransparent(isTransparent) {
@@ -2402,9 +2421,7 @@ function onToggleTransparent(isTransparent) {
     m.userData.transparent = isTransparent;
     applyAppearance(m);
   });
-  history.push(commandTransparent(meshes, before, meshes.map(() => isTransparent)));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandTransparent(meshes, before, meshes.map(() => isTransparent)));
 }
 
 function onDelete() {
@@ -2413,9 +2430,7 @@ function onDelete() {
   if (!objects.length) return;
   objects.forEach(removeShape);
   interaction.setSelected([]);
-  history.push(commandDelete(objects));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandDelete(objects));
 }
 
 // ---- booleans ---------------------------------------------------------------
@@ -2506,9 +2521,7 @@ function onBoolean(op) {
   const result = runBoolean(aOrig, bOrig, op);
   if (!result) return;
   interaction.setSelected([result]);
-  history.push(commandBoolean(aOrig, bOrig, result));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandBoolean(aOrig, bOrig, result));
 }
 
 // Build one boolean result from two operand objects and swap them out of the
@@ -2584,9 +2597,7 @@ function autoSubtractShape(target, cutter) {
   const result = runBoolean(target, cutter, "subtract", { requireNonEmpty: true });
   if (!result) return false;
   interaction.setSelected([result]);
-  history.push(commandAutoSubtract(target, result));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandAutoSubtract(target, result));
   return true;
 }
 
@@ -2609,9 +2620,7 @@ function duplicateSelected() {
   });
   interaction.setSelected(clones);
   markFreshShapes(clones);
-  history.push(commandDelete(clones));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandDelete(clones));
 }
 
 function copySelected() {
@@ -2642,9 +2651,7 @@ function pasteClipboard() {
 
   interaction.setSelected(objects);
   markFreshShapes(objects);
-  history.push(commandDelete(objects));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandDelete(objects));
 }
 
 function groupSelected() {
@@ -2657,9 +2664,7 @@ function groupSelected() {
   state.shapes = state.shapes.filter((o) => !objects.includes(o));
   state.shapes.push(group);
   interaction.setSelected([group]);
-  history.push(commandGroup(objects, group));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandGroup(objects, group));
 }
 
 function ungroupSelected() {
@@ -2677,9 +2682,7 @@ function ungroupSelected() {
   state.shapes.push(...restored);
 
   interaction.setSelected(restored);
-  history.push(commandUngroup(entries));
-  updateHistoryUI();
-  scheduleSave();
+  commitHistory(commandUngroup(entries));
 }
 
 // ---- polish helpers ----------------------------------------------------------
@@ -4078,7 +4081,7 @@ async function exportProjectFromHome(id, trigger, options = {}) {
   projectExportPending = true;
   try {
     if (!(await loadProjectIntoState(id))) return;
-    exporter.open({ returnFocus: options.restoreFocus === false ? null : trigger });
+    await openExportDialog({ returnFocus: options.restoreFocus === false ? null : trigger });
   } finally {
     projectExportPending = false;
   }
@@ -4191,11 +4194,6 @@ function openImportPicker() {
   const importBtn = document.getElementById('import');
   if (!importBtn || importBtn.disabled) return;
   importBtn.click();
-}
-
-function openExportDialog() {
-  if (!canUseSceneMenu()) return;
-  exporter.open();
 }
 
 function goHome() {
