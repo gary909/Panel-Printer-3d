@@ -1,7 +1,8 @@
 import { DEFAULT_PANEL_COLOR } from './shapes.js';
 import { getUnit, toMm, formatLength } from './settings.js';
-import { ADD_TABS, ADD_ICONS } from './addCatalog.js';
 import { createInspectorRows } from './inspectorRows.js';
+import { createAddPanel } from './addPanel.js';
+import { createReferencePanel } from './referencePanel.js';
 
 export function createUI({
   state,
@@ -107,135 +108,14 @@ export function createUI({
     onPlacementParamCommit,
   });
 
-  // "Add" panel: three category tabs above the list; only the selected
-  // category renders its items (catalogue in addCatalog.js).
-  const shapesToggle = document.getElementById('shapes-toggle');
-  const addPanel = document.getElementById('add-panel');
-  const addTabs = document.getElementById('add-tabs');
-  const addOptions = document.getElementById('add-options');
-  const autoSubtractInput = document.getElementById('auto-subtract-holes');
-  const addList = document.getElementById('add-list');
-  let activeAddTab = ADD_TABS[0].id;
-  addList?.addEventListener('animationend', (event) => {
-    if (event.animationName === 'add-list-in') addList.classList.remove('switching');
+  // The "Add" panel widget lives in addPanel.js: category tabs, the item list
+  // and its open/close animation.
+  createAddPanel({
+    settings,
+    onAdd,
+    onToggleAutoSubtractHoles,
+    getAddActiveId,
   });
-  if (autoSubtractInput) {
-    autoSubtractInput.checked = settings.autoSubtractHoles !== false;
-    autoSubtractInput.addEventListener('change', () => {
-      onToggleAutoSubtractHoles?.(autoSubtractInput.checked);
-    });
-  }
-
-  function renderAddItem(item) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'shape';
-    btn.dataset.addId = item.id;
-    btn.dataset.tip = item.tip || `Add ${item.label.toLowerCase()}`;
-    const isActive = typeof getAddActiveId === 'function' && getAddActiveId() === item.id;
-    if (isActive) {
-      btn.classList.add('active');
-      btn.setAttribute('aria-pressed', 'true');
-    }
-    btn.innerHTML =
-      `<svg class="shape-icon" viewBox="0 0 24 24" aria-hidden="true">${ADD_ICONS[item.icon] || ''}</svg>` +
-      '<span class="shape-label"></span>';
-    btn.querySelector('.shape-label').textContent = item.label;
-    btn.addEventListener('click', () => onAdd(item.id));
-    return btn;
-  }
-
-  function renderAddPanel({ animate = false } = {}) {
-    if (!addTabs || !addList) return;
-    const tab = ADD_TABS.find((entry) => entry.id === activeAddTab) || ADD_TABS[0];
-    addTabs.querySelectorAll('button').forEach((btn) => {
-      const selected = btn.dataset.tab === tab.id;
-      btn.classList.toggle('active', selected);
-      btn.setAttribute('aria-selected', String(selected));
-    });
-    if (addOptions) addOptions.hidden = tab.id !== 'holes';
-    addList.setAttribute('aria-labelledby', `add-tab-${tab.id}`);
-    const nodes = [];
-    let currentGroup = null;
-    tab.items.forEach((item) => {
-      const itemGroup = item.group || null;
-      if (itemGroup !== currentGroup) {
-        currentGroup = itemGroup;
-        if (itemGroup) {
-          const heading = document.createElement('div');
-          heading.className = 'add-group-title';
-          heading.textContent = itemGroup;
-          nodes.push(heading);
-        }
-      }
-      nodes.push(renderAddItem(item));
-    });
-    addList.replaceChildren(...nodes);
-    if (animate) {
-      // Replay the subtle enter animation on every tab switch.
-      addList.classList.remove('switching');
-      void addList.offsetWidth;
-      addList.classList.add('switching');
-    } else {
-      // Opening the panel animates the panel itself, never a stale list switch.
-      addList.classList.remove('switching');
-    }
-  }
-
-  if (addTabs) {
-    ADD_TABS.forEach((tab) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = `add-tab-${tab.id}`;
-      btn.dataset.tab = tab.id;
-      btn.setAttribute('role', 'tab');
-      btn.textContent = tab.label;
-      btn.addEventListener('click', () => {
-        if (activeAddTab === tab.id) return;
-        activeAddTab = tab.id;
-        renderAddPanel({ animate: true });
-      });
-      addTabs.appendChild(btn);
-    });
-  }
-  renderAddPanel();
-
-  let addPanelOpen = false;
-  let addPanelCloseTimer = null;
-  function finishAddPanelClose() {
-    if (addPanelOpen || !addPanel.classList.contains('closing')) return;
-    clearTimeout(addPanelCloseTimer);
-    addPanelCloseTimer = null;
-    addPanel.classList.remove('closing');
-    addPanel.hidden = true;
-  }
-
-  if (shapesToggle && addPanel) {
-    addPanel.addEventListener('animationend', (event) => {
-      if (event.target === addPanel && (event.animationName === 'add-panel-out' || event.animationName === 'add-panel-fade-out')) finishAddPanelClose();
-    });
-    shapesToggle.addEventListener('click', () => {
-      const willOpen = !addPanelOpen;
-      addPanelOpen = willOpen;
-      shapesToggle.setAttribute('aria-expanded', String(willOpen));
-      if (willOpen) {
-        clearTimeout(addPanelCloseTimer);
-        addPanelCloseTimer = null;
-        addPanel.classList.remove('closing');
-        addPanel.hidden = false;
-        renderAddPanel();
-        addPanel.classList.remove('appearing');
-        void addPanel.offsetWidth;
-        addPanel.classList.add('appearing');
-      } else {
-        addPanel.classList.remove('appearing');
-        addList?.classList.remove('switching');
-        addPanel.classList.add('closing');
-        clearTimeout(addPanelCloseTimer);
-        addPanelCloseTimer = setTimeout(finishAddPanelClose, 560);
-      }
-    });
-  }
 
   modeBtns.forEach((btn) => {
     btn.addEventListener('click', () => onSetMode(btn.dataset.mode));
@@ -292,52 +172,13 @@ export function createUI({
       }
     }
   });
-  const referenceControls = document.getElementById("reference-controls");
-  const referenceImageBlock = document.getElementById("reference-image");
-  const referenceUpload = document.getElementById("reference-upload");
-  const referenceFile = document.getElementById("reference-file");
-  const referenceHint = document.getElementById("reference-hint");
-  const referenceAspect = document.getElementById("reference-aspect");
-  const referenceOpacity = document.getElementById("reference-opacity");
-  const referenceOpacityValue = document.getElementById("reference-opacity-value");
-  const referenceOnTop = document.getElementById("reference-ontop");
-  const referenceFacing = document.getElementById("reference-facing");
-  const shapeOnlyRows = Array.from(document.querySelectorAll(".js-shape-only"));
-
-  referenceUpload?.addEventListener("click", () => referenceFile.click());
-  referenceFile?.addEventListener("change", async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (file === undefined) return;
-    const label = referenceUpload.textContent;
-    referenceUpload.disabled = true;
-    referenceUpload.textContent = "Loading...";
-    referenceHint.classList.remove("error");
-    referenceHint.textContent = "Reading image...";
-    try {
-      await onReferenceImage(file);
-      referenceHint.textContent = "Image loaded - choose another to replace it";
-      refresh();
-    } catch (error) {
-      referenceHint.textContent = error && error.message ? error.message : "Could not load that image.";
-      referenceHint.classList.add("error");
-    } finally {
-      referenceUpload.disabled = false;
-      referenceUpload.textContent = label;
-    }
-  });
-
-  referenceAspect?.addEventListener("change", () => onReferenceParam({ aspect: referenceAspect.checked }, true));
-  referenceOpacity?.addEventListener("input", () => {
-    const value = Number(referenceOpacity.value);
-    referenceOpacityValue.textContent = Math.round(value * 100) + "%";
-    onReferenceParam({ opacity: value }, false);
-  });
-  referenceOpacity?.addEventListener("change", () => onReferenceParam({}, true));
-  referenceOnTop?.addEventListener("change", () => onReferenceParam({ onTop: referenceOnTop.checked }, true));
-  referenceFacing?.addEventListener("change", () => {
-    onReferenceParam({ facing: referenceFacing.value }, true);
-    refresh();
+  // The reference-image widget lives in referencePanel.js: upload and the
+  // aspect / opacity / on-top / facing controls. sync() is called from
+  // refresh() below.
+  const referencePanel = createReferencePanel({
+    onReferenceImage,
+    onReferenceParam,
+    refresh,
   });
 
   const lockToggle = document.getElementById('lock-toggle');
@@ -430,33 +271,18 @@ export function createUI({
     alignBtns.forEach((b) => { b.disabled = sel.length < 2; });
     if (hasDraft) {
       inspectorRows.renderDraftDimensions(draft);
-      if (referenceControls) referenceControls.hidden = true;
-      if (referenceImageBlock) referenceImageBlock.hidden = true;
-      shapeOnlyRows.forEach((row) => { row.hidden = true; });
+      referencePanel.sync({ hasDraft, primary: null });
       if (mainPanelRow) mainPanelRow.hidden = true;
       return;
     }
     inspectorRows.renderDimensions(primary);
-    const reference = Boolean(primary && primary.userData.referenceImage === true);
-    if (referenceControls) referenceControls.hidden = reference === false;
-    if (referenceImageBlock) referenceImageBlock.hidden = reference === false;
-    shapeOnlyRows.forEach((row) => { row.hidden = reference; });
+    referencePanel.sync({ hasDraft: false, primary });
     // A project has at most one main panel, so the row only shows for a single
-    // selection (reference images are covered by the shape-only rows above).
+    // selection (reference images are covered by the widget's shape-only rows).
+    const reference = Boolean(primary && primary.userData.referenceImage === true);
     if (mainPanelRow) mainPanelRow.hidden = reference || sel.length !== 1;
     if (mainPanelInput) {
       mainPanelInput.checked = Boolean(primary && primary.userData && primary.userData.mainPanel === true);
-    }
-    if (reference) {
-      const params = primary.userData.params || {};
-      referenceAspect.checked = params.aspect !== false;
-      const opacity = params.opacity ?? 0.85;
-      referenceOpacity.value = String(opacity);
-      referenceOpacityValue.textContent = Math.round(opacity * 100) + "%";
-      referenceOnTop.checked = params.onTop === true;
-      referenceFacing.value = params.facing || "top";
-      referenceHint.textContent = params.image ? "Image loaded - choose another to replace it" : "PNG or JPG, up to 5 MB";
-      referenceHint.classList.remove("error");
     }
 
 
