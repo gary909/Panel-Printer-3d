@@ -1467,6 +1467,29 @@ section:first-child {
   color: var(--heading);
 }
 
+/* Collapsible preset groups (the rack templates): the label doubles as the
+   toggle, with a chevron that swings open. */
+.panel-preset-group-label.collapsible {
+  cursor: pointer;
+  user-select: none;
+}
+
+.panel-preset-group-label.collapsible::after {
+  content: '▸';
+  display: inline-block;
+  margin-left: 6px;
+  transition: transform 0.15s ease;
+  color: var(--brand);
+}
+
+.panel-preset-group-label.collapsible[aria-expanded='true']::after {
+  transform: rotate(90deg);
+}
+
+.panel-preset-group.collapsed .panel-presets {
+  display: none;
+}
+
 .panel-presets {
   display: grid;
   grid-template-columns: 1fr 1fr;

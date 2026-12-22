@@ -54,7 +54,7 @@ export function formatLength(value, settings) {
   return fromMm(value, settings).toFixed(decimals);
 }
 
-export const SNAP_VALUES = [0.1, 0.5, 1, 2];
+export const SNAP_VALUES = [0.1, 0.5, 1, 2, 5, 10];
 
 export function snapLabel(mm, settings) {
   const text = fromMm(mm, settings).toFixed(4).replace(/\.?0+$/, '');

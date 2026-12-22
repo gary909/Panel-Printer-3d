@@ -187,6 +187,28 @@ export function createPanelDialog({ settings, onSettingsChange, onCreate }) {
     groupLabel.className = 'panel-preset-group-label';
     groupLabel.textContent = group.label;
 
+    // Groups marked `collapsed` (the rack templates) start folded up so the
+    // dialog stays compact; clicking or keyboard-activating the label
+    // toggles the group.
+    if (group.collapsed === true) {
+      wrapper.classList.add('collapsed');
+      groupLabel.classList.add('collapsible');
+      groupLabel.setAttribute('role', 'button');
+      groupLabel.setAttribute('tabindex', '0');
+      groupLabel.setAttribute('aria-expanded', 'false');
+      const toggle = () => {
+        const open = !wrapper.classList.toggle('collapsed');
+        groupLabel.setAttribute('aria-expanded', String(open));
+      };
+      groupLabel.addEventListener('click', toggle);
+      groupLabel.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          toggle();
+        }
+      });
+    }
+
     const grid = document.createElement('div');
     grid.className = group.columns === 3 ? 'panel-presets panel-presets-3' : 'panel-presets';
 

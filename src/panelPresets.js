@@ -18,6 +18,9 @@ export const PANEL_PRESET_GROUPS = [
     columns: 3,
     fitGrid: true,
     rack: true,
+    // The dialog opens with this group folded up so its Work area controls
+    // stay visible without scrolling; the label doubles as the toggle.
+    collapsed: true,
     presets: [
       { name: '19″ · 1U', w: 482.6, h: 5, d: 44.45, dialog: true },
       { name: '19″ · 2U', w: 482.6, h: 5, d: 88.9, dialog: true },
