@@ -578,11 +578,35 @@ const selectionOps = createSelectionOps({
   commandAddMany,
   commandGroup,
   commandUngroup,
+  captureTransform,
+  applyTransform,
+  transformsEqual,
   lockedSelection,
+  objectBox,
+  history,
+  updateHistoryUI,
+  updateMeasure,
+  onToggleHole,
+  updateMoveGuide: () => placementController.updateMoveGuide(),
+  clearMoveGuide: () => placementController.clearMoveGuide(),
+  refreshUI: () => ui.refresh(),
+  scheduleSave: () => projects.scheduleSave(),
   setSelected: (objects) => interaction.setSelected(objects),
   setClipboardState: (hasClipboard) => ui.setClipboardState(hasClipboard),
 });
-const { duplicateSelected, copySelected, pasteClipboard, groupSelected, ungroupSelected } = selectionOps;
+const {
+  duplicateSelected,
+  copySelected,
+  pasteClipboard,
+  groupSelected,
+  ungroupSelected,
+  selectAll,
+  onNudge,
+  onNudgeEnd,
+  toggleHoleShortcut,
+  alignSelection,
+  dropSelection,
+} = selectionOps;
 
 // Every user path that moves or resizes shapes: gizmo drags, the inspector
 // Size & Position fields, and the body drag. The seams below are closures over
@@ -615,7 +639,6 @@ const transformGestures = createTransformGestures({
 // The drop button starts disabled (markup) and follows the selection state.
 updateDropButton();
 
-let nudgeGesture = null;
 let shiftHeld = false;
 
 function getMeshes(object) {
@@ -1318,52 +1341,6 @@ function onDelete() {
 
 // ---- polish helpers ----------------------------------------------------------
 
-function selectAll() {
-  interaction.setSelected([...state.shapes]);
-}
-
-function onNudge(dx, dz) {
-  const objects = [...state.selected];
-  if (!objects.length) return;
-  if (!nudgeGesture) {
-    nudgeGesture = new Map(objects.map((o) => [o, captureTransform(o)]));
-  }
-  objects.forEach((o) => {
-    o.position.x += dx;
-    o.position.z += dz;
-  });
-  placementController.updateMoveGuide();
-  // The render loop no longer recomputes these fields every frame, so each nudge
-  // updates them directly.
-  updateMeasure();
-  projects.scheduleSave();
-}
-
-function onNudgeEnd() {
-  if (!nudgeGesture) return;
-  placementController.clearMoveGuide();
-  const entries = [...nudgeGesture.entries()];
-  nudgeGesture = null;
-
-  const changed = entries.some(([o, before]) => !transformsEqual(before, captureTransform(o)));
-  if (!changed) return;
-
-  const objects = entries.map(([o]) => o);
-  const before = entries.map(([, b]) => b);
-  const after = entries.map(([o]) => captureTransform(o));
-  history.push({
-    undo: () => objects.forEach((o, i) => applyTransform(o, before[i])),
-    redo: () => objects.forEach((o, i) => applyTransform(o, after[i])),
-  });
-  updateHistoryUI();
-}
-
-function toggleHoleShortcut() {
-  const meshes = state.selected.flatMap(getMeshes);
-  if (!meshes.length) return;
-  onToggleHole(meshes[0].userData.solid); // flip to opposite of the primary shape
-}
-
 // Frame the given objects in view (fit the camera to their combined bounds).
 function frameBox(box) {
   if (box.isEmpty()) return;
@@ -1445,67 +1422,6 @@ function updateMeasure() {
     z: primary.position.z,
     locked: lockedSelection(),
   });
-}
-
-function alignSelection(axis, mode) {
-  if (lockedSelection()) return;
-  const objects = [...state.selected];
-  if (objects.length < 2) return;
-
-  const combined = new THREE.Box3();
-  objects.forEach((o) => combined.union(objectBox(o)));
-  if (combined.isEmpty()) return;
-
-  const reference =
-    mode === 'min' ? combined.min[axis] :
-    mode === 'max' ? combined.max[axis] :
-    (combined.min[axis] + combined.max[axis]) / 2;
-
-  const before = objects.map((o) => captureTransform(o));
-
-  objects.forEach((o) => {
-    const b = objectBox(o);
-    const current =
-      mode === 'min' ? b.min[axis] :
-      mode === 'max' ? b.max[axis] :
-      (b.min[axis] + b.max[axis]) / 2;
-    o.position[axis] += reference - current;
-  });
-
-  const after = objects.map((o) => captureTransform(o));
-  if (objects.some((o, i) => !transformsEqual(before[i], after[i]))) {
-    history.push({
-      undo: () => objects.forEach((o, i) => applyTransform(o, before[i])),
-      redo: () => objects.forEach((o, i) => applyTransform(o, after[i])),
-    });
-    updateHistoryUI();
-  }
-  projects.scheduleSave();
-}
-
-// Move each selected object straight down so its lowest point rests on the work plane.
-function dropSelection() {
-  if (lockedSelection()) return;
-  const objects = [...state.selected];
-  if (!objects.length) return;
-
-  const before = objects.map(captureTransform);
-  objects.forEach((o) => {
-    const box = objectBox(o);
-    if (!box.isEmpty() && Math.abs(box.min.y) > 1e-6) o.position.y -= box.min.y;
-  });
-  const after = objects.map(captureTransform);
-
-  if (objects.some((o, i) => !transformsEqual(before[i], after[i]))) {
-    history.push({
-      undo: () => objects.forEach((o, i) => applyTransform(o, before[i])),
-      redo: () => objects.forEach((o, i) => applyTransform(o, after[i])),
-    });
-    updateHistoryUI();
-    projects.scheduleSave();
-  }
-  ui.refresh();
-  updateMeasure();
 }
 
 // ---- snap -------------------------------------------------------------------
