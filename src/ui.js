@@ -2,6 +2,7 @@ import { DEFAULT_PANEL_COLOR } from './shapes.js';
 import { getUnit, toMm, formatLength } from './settings.js';
 import { createInspectorRows } from './inspectorRows.js';
 import { createAddPanel } from './addPanel.js';
+import { createImportWidget } from './importWidget.js';
 import { createReferencePanel } from './referencePanel.js';
 
 export function createUI({
@@ -151,27 +152,10 @@ export function createUI({
 
   document.getElementById('export').addEventListener('click', onExport);
 
-  const importBtn = document.getElementById('import');
-  const importInput = document.getElementById('import-file');
-  importBtn?.addEventListener('click', () => importInput.click());
-  importInput?.addEventListener('change', async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    const label = importBtn ? importBtn.textContent : '';
-    if (importBtn) {
-      importBtn.disabled = true;
-      importBtn.textContent = 'Importing...';
-    }
-    try {
-      await onImport(file);
-    } finally {
-      if (importBtn) {
-        importBtn.disabled = false;
-        importBtn.textContent = label;
-      }
-    }
-  });
+  // The toolbar import widget lives in importWidget.js: the hidden file input
+  // behind the Import button, with async label feedback.
+  createImportWidget({ onImport });
+
   // The reference-image widget lives in referencePanel.js: upload and the
   // aspect / opacity / on-top / facing controls. sync() is called from
   // refresh() below.
