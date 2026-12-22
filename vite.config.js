@@ -5,6 +5,21 @@ import electron from 'vite-plugin-electron/simple';
 // when the built renderer is loaded from disk by Electron (file://).
 export default defineConfig({
   base: './',
+  // Long-lived vendor chunks: three and the CSG stack change only on dependency
+  // upgrades, so web deployments keep serving them from cache while the app
+  // chunk re-downloads on every release.
+  build: {
+    rolldownOptions: {
+      output: {
+        advancedChunks: {
+          groups: [
+            { name: 'vendor-csg', test: /node_modules[\\/](three-bvh-csg|three-mesh-bvh)[\\/]/ },
+            { name: 'vendor-three', test: /node_modules[\\/]three[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     electron({
       main: {
