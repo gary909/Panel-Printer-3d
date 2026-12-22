@@ -492,6 +492,7 @@ const {
   performUndo,
   performRedo,
   commandAdd,
+  commandAddMany,
   commandDelete,
   commandBoolean,
   commandAutoSubtract,
@@ -574,7 +575,7 @@ const selectionOps = createSelectionOps({
   markFreshShapes,
   refreshMeshAppearance,
   commitHistory,
-  commandDelete,
+  commandAddMany,
   commandGroup,
   commandUngroup,
   lockedSelection,
@@ -869,8 +870,6 @@ const projects = createProjectController({
   refreshHome: () => home.refresh(),
   openPanelDialog: () => panelDialog.open(),
 });
-// TEMP: selection ops smoke hook — remove before commit.
-window.__uiSmoke = { state, projects };
 
 transformControls.addEventListener('dragging-changed', (event) => {
   controls.enabled = !event.value;

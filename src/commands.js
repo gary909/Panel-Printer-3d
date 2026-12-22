@@ -91,6 +91,20 @@ export function createCommands({
     };
   }
 
+  // The inverse of commandDelete: for flows that ADD objects to the scene
+  // (duplicate, paste). Undo removes them again, redo puts them back.
+  function commandAddMany(meshes) {
+    return {
+      undo: () => meshes.forEach(removeShape),
+      redo: () => {
+        meshes.forEach((m) => {
+          scene.add(m);
+          state.shapes.push(m);
+        });
+      },
+    };
+  }
+
   function commandBoolean(a, b, result) {
     return {
       undo: () => {
@@ -241,6 +255,7 @@ export function createCommands({
     performUndo,
     performRedo,
     commandAdd,
+    commandAddMany,
     commandDelete,
     commandBoolean,
     commandAutoSubtract,

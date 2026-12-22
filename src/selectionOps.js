@@ -3,7 +3,7 @@ import { serializeScene, deserializeScene } from './save.js';
 
 // Selection organization: duplicate, clipboard copy / paste, grouping and
 // ungrouping. Every action lands in history as a single undo step — added
-// objects undo through the delete command. The setSelected and
+// objects undo through the add command. The setSelected and
 // setClipboardState seams below are closures over later-created objects
 // (interaction, ui); they are only invoked on user action, after
 // initialization.
@@ -15,7 +15,7 @@ export function createSelectionOps({
   markFreshShapes,
   refreshMeshAppearance,
   commitHistory,
-  commandDelete,
+  commandAddMany,
   commandGroup,
   commandUngroup,
   lockedSelection,
@@ -41,7 +41,7 @@ export function createSelectionOps({
     });
     setSelected(clones);
     markFreshShapes(clones);
-    commitHistory(commandDelete(clones));
+    commitHistory(commandAddMany(clones));
   }
 
   function copySelected() {
@@ -72,7 +72,7 @@ export function createSelectionOps({
 
     setSelected(objects);
     markFreshShapes(objects);
-    commitHistory(commandDelete(objects));
+    commitHistory(commandAddMany(objects));
   }
 
   function groupSelected() {
