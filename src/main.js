@@ -19,12 +19,11 @@ import {
   stepLightingBrightness,
   rotateLightDirection,
 } from './lighting.js';
-import { SHAPE_FACTORIES, SHAPE_DEFS, rebuildShapeGeometry, bakeScaleIntoParams } from './shapes.js';
+import { SHAPE_FACTORIES, SHAPE_DEFS, rebuildShapeGeometry } from './shapes.js';
 import { booleanOperation, combineGroupToMesh, evaluateGeometries } from './booleans.js';
 import { createResizeFrame, setResizeFrameInk } from './resizeFrame.js';
-import { applyCornerScale, applyHeightScale, resetSnapshots } from './selectionResize.js';
 import { createSelectionBounds } from './selectionBounds.js';
-import { createSelectionFrame, FRAME_MIN_SIZE } from './selectionFrame.js';
+import { createSelectionFrame } from './selectionFrame.js';
 import { createCameraView } from './cameraView.js';
 import { createRotationHandles, setRotationHandlesInk } from './rotationHandles.js';
 import { createLineHandles, setLineHandlesInk } from './lineHandles.js';
@@ -32,6 +31,7 @@ import { createRuler } from './ruler.js';
 import { createPlacementGuide } from './placementGuide.js';
 import { createPlacementController } from './placementController.js';
 import { createGestureOverlay } from './gestureOverlay.js';
+import { createTransformGestures, horizontalPoint } from './transformGestures.js';
 import { MIN_LINE_LENGTH, constrainLineEndpoint, isLineHandle, isLineMarking, lineEndpoints, lineYawFromDelta } from './lineMarking.js';
 import { createFreshOutlines, writeFreshStencil } from './freshOutline.js';
 import { createInteraction } from './interaction.js';
@@ -470,6 +470,34 @@ function commitHistory(command, { refresh = false, measure = false, ruler = fals
   if (ruler) gestureOverlay.update();
 }
 
+// Every user path that moves or resizes shapes: gizmo drags, the inspector
+// Size & Position fields, and the body drag. The seams below are closures over
+// later-created objects (ui, interaction, selectionFrame, placementController);
+// they are only invoked on user action, after initialization.
+const transformGestures = createTransformGestures({
+  transformControls,
+  state,
+  gestureOverlay,
+  history,
+  commitHistory,
+  updateHistoryUI,
+  captureTransform,
+  applyTransform,
+  transformsEqual,
+  editableMesh,
+  objectBox,
+  getSelectionBounds,
+  lockedSelection,
+  updateMeasure,
+  syncGizmo,
+  refreshUI: () => ui.refresh(),
+  scheduleSave: () => projects.scheduleSave(),
+  setSelected: (objects) => interaction.setSelected(objects),
+  getSelectionFrame: () => selectionFrame,
+  updateMoveGuide: () => placementController.updateMoveGuide(),
+  clearMoveGuide: () => placementController.clearMoveGuide(),
+});
+
 // The drop button starts disabled (markup) and follows the selection state.
 updateDropButton();
 
@@ -477,7 +505,6 @@ updateDropButton();
 // whole gesture collapses into a single undo step.
 let scaleBefore = null;
 let colorBefore = null;
-let gizmoBefore = null;
 let resizeGesture = null;
 let nudgeGesture = null;
 let shiftHeld = false;
@@ -601,7 +628,7 @@ const ui = createUI({
   onAlign: alignSelection,
   onCopy: copySelected,
   onPaste: pasteClipboard,
-  onTransformField,
+  onTransformField: transformGestures.onTransformField,
   onToggleMainPanel,
   onToggleAutoSubtractHoles,
   getAddActiveId: () => placingAddId,
@@ -684,9 +711,9 @@ const interaction = createInteraction({
   onFrameDragStart: selectionFrame.dragStart,
   onFrameDragMove: selectionFrame.dragMove,
   onFrameDragEnd: selectionFrame.dragEnd,
-  onBodyDragStart: beginBodyDrag,
-  onBodyDragMove: moveBodyDrag,
-  onBodyDragEnd: endBodyDrag,
+  onBodyDragStart: transformGestures.beginBodyDrag,
+  onBodyDragMove: transformGestures.moveBodyDrag,
+  onBodyDragEnd: transformGestures.endBodyDrag,
   pickRulerHandle: ruler.pickHandle,
   onRulerHover: ruler.setHover,
   onRulerDragStart: ruler.dragStart,
@@ -738,60 +765,6 @@ const projects = createProjectController({
 
 transformControls.addEventListener('dragging-changed', (event) => {
   controls.enabled = !event.value;
-});
-
-transformControls.addEventListener('objectChange', () => {
-  ui.refresh();
-  updateMeasure();
-  gestureOverlay.update();
-});
-
-transformControls.addEventListener('mouseDown', () => {
-  const obj = transformControls.object;
-  if (obj) {
-    gizmoBefore = captureTransform(obj);
-    gestureOverlay.beginFromGizmo({
-      mode: transformControls.mode,
-      startPos: obj.position.clone(),
-      startQuat: obj.quaternion.clone(),
-      startScale: obj.scale.clone(),
-      startBox: objectBox(obj).clone(),
-      startParams: editableMesh(obj) ? { ...obj.userData.params } : null,
-    });
-  }
-});
-
-transformControls.addEventListener('mouseUp', () => {
-  const obj = transformControls.object;
-  if (obj && gizmoBefore) {
-    const after = captureTransform(obj);
-    const transformed = !transformsEqual(gizmoBefore, after);
-
-    const activeGesture = gestureOverlay.current();
-    // On a scale gesture, fold the gizmo scale into the shape's dimensions so the
-    // inspector Width/Height/Depth stay in sync, then reset the scale to 1×.
-    if (transformed && activeGesture && activeGesture.mode === 'scale' && activeGesture.startParams && bakeScaleIntoParams(obj)) {
-      commitHistory(
-        commandScaleBake(
-          obj,
-          { params: activeGesture.startParams, transform: gizmoBefore },
-          { params: { ...obj.userData.params }, transform: captureTransform(obj) }
-        ),
-        { refresh: true, measure: true, ruler: true },
-      );
-      gizmoBefore = null;
-      gestureOverlay.end();
-      return;
-    }
-
-    if (transformed) {
-      commitHistory(commandTransform(obj, gizmoBefore, after));
-    }
-  }
-  gizmoBefore = null;
-  gestureOverlay.end();
-  updateMeasure();
-  gestureOverlay.update();
 });
 
 // ---- shape management -------------------------------------------------------
@@ -1191,26 +1164,6 @@ function commandAutoSubtract(target, result) {
       removeShape(target);
       scene.add(result);
       state.shapes.push(result);
-    },
-  };
-}
-
-function commandTransform(mesh, before, after) {
-  return {
-    undo: () => applyTransform(mesh, before),
-    redo: () => applyTransform(mesh, after),
-  };
-}
-
-function commandScaleBake(mesh, before, after) {
-  return {
-    undo: () => {
-      rebuildShapeGeometry(mesh, before.params);
-      applyTransform(mesh, before.transform);
-    },
-    redo: () => {
-      rebuildShapeGeometry(mesh, after.params);
-      applyTransform(mesh, after.transform);
     },
   };
 }
@@ -1994,191 +1947,6 @@ function updateMeasure() {
     z: primary.position.z,
     locked: lockedSelection(),
   });
-}
-
-// ---- inspector size / position fields ---------------------------------------
-
-let transformGesture = null; // a live edit typed into the Size & Position fields
-
-function beginTransformGesture(kind) {
-  if (transformGesture && transformGesture.kind === kind) return transformGesture;
-  if (transformGesture) commitTransformGesture();
-  transformGesture = {
-    kind,
-    box: getSelectionBounds().clone(),
-    origin: state.selected[0].position.clone(),
-    entries: state.selected.map((object) => ({
-      object,
-      position: object.position.clone(),
-      scale: object.scale.clone(),
-      params: object.userData.params ? { ...object.userData.params } : null,
-      baseY: new THREE.Box3().setFromObject(object).min.y,
-    })),
-  };
-  return transformGesture;
-}
-
-// Size fields anchor on the min edge (and the base for height) so the opposite
-// side stays put, exactly like the frame's east/south/top handles. Position
-// fields shift the whole selection by the same delta.
-function onTransformField(axis, valueMm, committed) {
-  if (lockedSelection()) return;
-  if (state.selected.length === 0 || Number.isFinite(valueMm) === false) return;
-  const isSize = axis === "w" || axis === "d" || axis === "h";
-  const gesture = beginTransformGesture(isSize ? "size" : "position");
-  if (isSize) {
-    const box = gesture.box;
-    if (box.isEmpty()) return;
-    const target = Math.max(FRAME_MIN_SIZE, valueMm);
-    resetSnapshots(gesture.entries); // rebuild from the pre-edit state so repeated keys can't drift
-    if (axis === "h") {
-      applyHeightScale(gesture.entries, box.min.y, target / Math.max(1e-4, box.max.y - box.min.y));
-    } else if (axis === "w") {
-      const sx = target / Math.max(1e-4, box.max.x - box.min.x);
-      applyCornerScale(gesture.entries, new THREE.Vector3(box.min.x, box.min.y, box.min.z), sx, 1);
-    } else {
-      const sz = target / Math.max(1e-4, box.max.z - box.min.z);
-      applyCornerScale(gesture.entries, new THREE.Vector3(box.min.x, box.min.y, box.min.z), 1, sz);
-    }
-    selectionFrame.snapBasesToPlane(gesture.entries);
-  } else {
-    const delta = valueMm - gesture.origin[axis];
-    gesture.entries.forEach(({ object, position }) => {
-      object.position.set(
-        axis === "x" ? position.x + delta : position.x,
-        axis === "y" ? position.y + delta : position.y,
-        axis === "z" ? position.z + delta : position.z
-      );
-    });
-  }
-  updateMeasure();
-  ui.refresh();
-  if (!isSize && (axis === "x" || axis === "z")) placementController.updateMoveGuide();
-  if (committed) commitTransformGesture();
-}
-
-function commitTransformGesture() {
-  if (!transformGesture) return;
-  const gesture = transformGesture;
-  transformGesture = null;
-  // Fold any scale into the shape params so the dimension fields stay truthful.
-  if (gesture.kind === "size") {
-    gesture.entries.forEach(({ object, position }) => {
-      const finalPosition = object.position.clone();
-      const baseBefore = new THREE.Box3().setFromObject(object).min.y;
-      object.position.copy(position);
-      if (object.userData.params && SHAPE_DEFS[object.userData.shapeType]) bakeScaleIntoParams(object);
-      object.position.copy(finalPosition);
-      const baseAfter = new THREE.Box3().setFromObject(object).min.y;
-      object.position.y += baseBefore - baseAfter;
-    });
-  }
-  const before = gesture.entries.map(({ object, position, scale, params }) => ({ object, position, scale, params }));
-  const after = gesture.entries.map(({ object }) => ({
-    object,
-    position: object.position.clone(),
-    scale: object.scale.clone(),
-    params: object.userData.params ? { ...object.userData.params } : null,
-  }));
-  const changed = before.some((entry, i) => entry.position.equals(after[i].position) === false || entry.scale.equals(after[i].scale) === false);
-  if (changed) {
-    history.push({ undo: () => selectionFrame.restoreFrameStates(before), redo: () => selectionFrame.restoreFrameStates(after) });
-    updateHistoryUI();
-  }
-  syncGizmo();
-  ui.refresh();
-  updateMeasure();
-  placementController.clearMoveGuide();
-  projects.scheduleSave();
-}
-
-// ---- body drag: press a shape and slide it across the floor ------------------
-// Vertical movement is impossible by construction: only x/z are ever written.
-
-let bodyDrag = null;
-
-// Where the pointer ray crosses a horizontal plane at `y`.
-function horizontalPoint(raycaster, y) {
-  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y);
-  return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
-}
-
-function beginBodyDrag(object, raycaster, event) {
-  if (bodyDrag !== null) endBodyDrag(); // self-healing: never inherit a stale session
-  if (selectionFrame.isDragging()) return false;
-  if (event && event.shiftKey) return false; // Shift builds a selection instead
-  if (transformControls.dragging || transformControls.axis) return false; // gizmo wins
-  if (object.userData.locked === true) return false;
-  if (!raycaster) return false;
-  // Grab on a plane through the shape's middle: the delta then reads naturally
-  // however high the object sits, and only its x/z are ever used.
-  const bounds = new THREE.Box3().setFromObject(object);
-  const planeY = (bounds.min.y + bounds.max.y) / 2;
-  const start = horizontalPoint(raycaster, planeY);
-  if (!start) return false;
-  // Grab-and-go: pressing an unselected shape selects it and starts dragging.
-  if (state.selected.includes(object) === false) interaction.setSelected([object]);
-  if (state.selected.length === 0) return false;
-  bodyDrag = {
-    planeY,
-    start,
-    entries: state.selected.map((o) => ({ object: o, before: captureTransform(o) })),
-  };
-  gestureOverlay.beginTranslate(bodyDrag.entries[0].before.position);
-  selectionFrame.clearHoverState();
-  return true;
-}
-
-function moveBodyDrag(raycaster) {
-  if (bodyDrag === null) return;
-  const point = horizontalPoint(raycaster, bodyDrag.planeY);
-  if (!point) return;
-  let dx = point.x - bodyDrag.start.x;
-  let dz = point.z - bodyDrag.start.z;
-  // Snap the movement, not the positions, so a multi-selection keeps its offsets.
-  const step = state.snap;
-  if (step > 0) {
-    dx = Math.round(dx / step) * step;
-    dz = Math.round(dz / step) * step;
-  }
-  bodyDrag.entries.forEach(({ object, before }) => {
-    object.position.set(before.position.x + dx, before.position.y, before.position.z + dz);
-  });
-  gestureOverlay.update();
-  updateMeasure();
-  ui.refresh();
-}
-
-function endBodyDrag() {
-  if (bodyDrag === null) return;
-  const entries = bodyDrag.entries;
-  bodyDrag = null;
-  gestureOverlay.end();
-  gestureOverlay.update(); // hides the ruler groups
-  const objects = entries.map((entry) => entry.object);
-  const before = entries.map((entry) => entry.before);
-  const moved = objects.some((object, i) => object.position.equals(before[i].position) === false);
-  if (moved) {
-    const after = objects.map((object) => captureTransform(object));
-    history.push({
-      undo: () => {
-        objects.forEach((object, i) => applyTransform(object, before[i]));
-        ui.refresh();
-        updateMeasure();
-        projects.scheduleSave();
-      },
-      redo: () => {
-        objects.forEach((object, i) => applyTransform(object, after[i]));
-        ui.refresh();
-        updateMeasure();
-        projects.scheduleSave();
-      },
-    });
-    updateHistoryUI();
-  }
-  ui.refresh();
-  updateMeasure();
-  projects.scheduleSave();
 }
 
 function alignSelection(axis, mode) {
