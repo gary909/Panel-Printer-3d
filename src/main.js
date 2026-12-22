@@ -19,9 +19,11 @@ import {
   stepLightingBrightness,
   rotateLightDirection,
 } from './lighting.js';
-import { SHAPE_FACTORIES, rebuildShapeGeometry } from './shapes.js';
+import { SHAPE_FACTORIES } from './shapes.js';
 import { createBooleanTools } from './booleanTools.js';
 import { createInspectorActions } from './inspectorActions.js';
+import { createReferenceEditing } from './referenceEditing.js';
+import { createSelectionOps } from './selectionOps.js';
 import { createResizeFrame, setResizeFrameInk } from './resizeFrame.js';
 import { createSelectionBounds } from './selectionBounds.js';
 import { createSelectionFrame } from './selectionFrame.js';
@@ -41,7 +43,6 @@ import { createSettingsPanel } from './settingsPanel.js';
 import { initTooltips } from './tooltips.js';
 import { createHistory } from './history.js';
 import { createCommands } from './commands.js';
-import { serializeScene, deserializeScene } from './save.js';
 import { createProjectController } from './projectController.js';
 import { playIntro } from './intro.js';
 import { createHome } from './home.js';
@@ -51,7 +52,7 @@ import { createPanelDialog } from './createPanelDialog.js';
 import { createTextMesh, DEFAULT_TEXT_PARAMS } from './text.js';
 import { loadImportedFile } from './importer.js';
 import { updateGrid, updateGridLod, gridFamily, controlInk, IMPERIAL_GRID_SIZE } from './grid.js';
-import { processImageFile, applyReferenceMaterial } from './reference.js';
+import { applyReferenceMaterial } from './reference.js';
 import { loadSettings, saveSettings, getUnit, SNAP_VALUES, snapLabel, UNIT_VALUES } from './settings.js';
 
 const container = document.getElementById('app');
@@ -545,6 +546,43 @@ const inspectorActions = createInspectorActions({
 });
 const { onScale, onScaleCommit, onColor, onColorCommit, editableMesh, onParamChange, onParamCommit } = inspectorActions;
 
+// Reference-image editing gestures (upload, aspect / opacity / on-top /
+// facing tweaks), each collapsing into one undo step. The seams below are
+// closures over later-created objects (ui, projects).
+const referenceEditing = createReferenceEditing({
+  state,
+  lockedSelection,
+  applyOnTopGhosts,
+  updateMeasure,
+  commitHistory,
+  commandReshape,
+  history,
+  updateHistoryUI,
+  refreshUI: () => ui.refresh(),
+  scheduleSave: () => projects.scheduleSave(),
+});
+const { onReferenceImage, onReferenceParam } = referenceEditing;
+
+// Selection organization: duplicate, clipboard, grouping. The setSelected and
+// setClipboardState seams below are closures over later-created objects
+// (interaction, ui).
+const selectionOps = createSelectionOps({
+  state,
+  scene,
+  getMeshes,
+  clearMainPanelFlags,
+  markFreshShapes,
+  refreshMeshAppearance,
+  commitHistory,
+  commandDelete,
+  commandGroup,
+  commandUngroup,
+  lockedSelection,
+  setSelected: (objects) => interaction.setSelected(objects),
+  setClipboardState: (hasClipboard) => ui.setClipboardState(hasClipboard),
+});
+const { duplicateSelected, copySelected, pasteClipboard, groupSelected, ungroupSelected } = selectionOps;
+
 // Every user path that moves or resizes shapes: gizmo drags, the inspector
 // Size & Position fields, and the body drag. The seams below are closures over
 // later-created objects (ui, interaction, selectionFrame, placementController);
@@ -578,7 +616,6 @@ updateDropButton();
 
 let nudgeGesture = null;
 let shiftHeld = false;
-let clipboard = null;
 
 function getMeshes(object) {
   if (object.isMesh) return [object];
@@ -832,6 +869,8 @@ const projects = createProjectController({
   refreshHome: () => home.refresh(),
   openPanelDialog: () => panelDialog.open(),
 });
+// TEMP: selection ops smoke hook — remove before commit.
+window.__uiSmoke = { state, projects };
 
 transformControls.addEventListener('dragging-changed', (event) => {
   controls.enabled = !event.value;
@@ -1150,57 +1189,6 @@ window.addEventListener('keyup', (event) => {
   updateRotationSnap();
 });
 
-// ---- reference images -------------------------------------------------------
-
-let referenceGesture = null;
-
-function referenceMesh() {
-  const object = state.selected[0];
-  return object && object.userData.referenceImage === true ? object : null;
-}
-
-function commitReferenceGesture() {
-  if (!referenceGesture) return;
-  const { mesh, before } = referenceGesture;
-  referenceGesture = null;
-  const after = { ...mesh.userData.params };
-  if (JSON.stringify(before) !== JSON.stringify(after)) {
-    history.push(commandReshape(mesh, before, after));
-    updateHistoryUI();
-  }
-  ui.refresh();
-}
-
-function onReferenceParam(patch, commit = false) {
-  if (lockedSelection()) return;
-  const mesh = referenceMesh();
-  if (!mesh) return;
-  if (!referenceGesture || referenceGesture.mesh !== mesh) {
-    referenceGesture = { mesh, before: { ...mesh.userData.params } };
-  }
-  rebuildShapeGeometry(mesh, { ...mesh.userData.params, ...patch });
-  if (patch.onTop !== undefined) applyOnTopGhosts();
-  updateMeasure();
-  projects.scheduleSave();
-  if (commit) commitReferenceGesture();
-}
-
-async function onReferenceImage(file) {
-  if (lockedSelection()) return;
-  const mesh = referenceMesh();
-  if (!mesh) return;
-  const processed = await processImageFile(file);
-  const before = { ...mesh.userData.params };
-  const params = { ...before, image: processed.dataUrl, ratio: processed.ratio, name: processed.name };
-  if (params.aspect !== false) {
-    params.w = Math.max(1, Math.min(100, params.w));
-    params.h = Math.max(1, Math.min(100, params.w / (processed.ratio || 1)));
-  }
-  rebuildShapeGeometry(mesh, params);
-  updateMeasure();
-  commitHistory(commandReshape(mesh, before, { ...mesh.userData.params }));
-}
-
 // ---- fresh shapes -----------------------------------------------------------
 // A shape that has just been created is drawn over everything else until it is
 // deselected, so it stays visible even when it lands inside another shape. Its
@@ -1327,90 +1315,6 @@ function onDelete() {
   objects.forEach(removeShape);
   interaction.setSelected([]);
   commitHistory(commandDelete(objects));
-}
-
-// ---- duplicate / group / new -------------------------------------------------
-
-function duplicateSelected() {
-  const objects = [...state.selected];
-  if (!objects.length) return;
-  const clones = objects.map((o) => {
-    const c = o.clone(true);
-    c.userData.locked = false;
-    clearMainPanelFlags(c);
-    c.position.x += state.snap;
-    c.position.z += state.snap;
-    return c;
-  });
-  clones.forEach((c) => {
-    scene.add(c);
-    state.shapes.push(c);
-  });
-  interaction.setSelected(clones);
-  markFreshShapes(clones);
-  commitHistory(commandDelete(clones));
-}
-
-function copySelected() {
-  if (!state.selected.length) return;
-  clipboard = serializeScene(state.selected);
-  ui.setClipboardState(true);
-}
-
-function pasteClipboard() {
-  if (!clipboard) return;
-  let objects;
-  try {
-    objects = deserializeScene(clipboard);
-  } catch {
-    return;
-  }
-  if (!objects.length) return;
-
-  objects.forEach((o) => {
-    o.userData.locked = false;
-    clearMainPanelFlags(o);
-    o.position.x += state.snap;
-    o.position.z += state.snap;
-    scene.add(o);
-    state.shapes.push(o);
-    getMeshes(o).forEach(refreshMeshAppearance);
-  });
-
-  interaction.setSelected(objects);
-  markFreshShapes(objects);
-  commitHistory(commandDelete(objects));
-}
-
-function groupSelected() {
-  if (lockedSelection()) return;
-  const objects = [...state.selected];
-  if (objects.length < 2) return;
-  const group = new THREE.Group();
-  scene.add(group);
-  objects.forEach((o) => group.attach(o));
-  state.shapes = state.shapes.filter((o) => !objects.includes(o));
-  state.shapes.push(group);
-  interaction.setSelected([group]);
-  commitHistory(commandGroup(objects, group));
-}
-
-function ungroupSelected() {
-  if (lockedSelection()) return;
-  const groups = state.selected.filter((o) => o.isGroup);
-  if (!groups.length) return;
-  const entries = groups.map((group) => ({ group, children: [...group.children] }));
-  const restored = entries.flatMap((e) => e.children);
-
-  entries.forEach(({ group, children }) => {
-    children.forEach((c) => scene.attach(c));
-    scene.remove(group);
-    state.shapes = state.shapes.filter((o) => o !== group);
-  });
-  state.shapes.push(...restored);
-
-  interaction.setSelected(restored);
-  commitHistory(commandUngroup(entries));
 }
 
 // ---- polish helpers ----------------------------------------------------------
