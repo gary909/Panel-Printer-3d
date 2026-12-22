@@ -17,6 +17,10 @@ Desktop software for **designing and 3D printing panels**: lay out a panel with
 real millimetre dimensions, cut mounting holes and openings, and export a
 print-ready model.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the renderer's modules are
+organised, the wiring pattern new modules follow, and the validation
+conventions.
+
 Panel Printer 3D is a fork of
 [Sleek3d](https://github.com/gary909/Sleek3d), a minimal Tinkercad-style modeller
 built with [Three.js](https://threejs.org) and
