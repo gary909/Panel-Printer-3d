@@ -1,19 +1,28 @@
 import * as THREE from 'three';
-import {
-  Evaluator,
-  Brush,
-  ADDITION,
-  SUBTRACTION,
-  INTERSECTION,
-} from 'three-bvh-csg';
 
-const evaluator = new Evaluator();
+// CSG evaluation lives in a Web Worker (csgWorker.js) so heavy boolean passes
+// — dice dimples, rack-panel slots, toolbar booleans — never freeze the
+// renderer. Geometries travel to the worker as attribute buffers; results
+// come back as a clean, non-indexed positions-only buffer. Every public
+// evaluation here is therefore asynchronous.
 
-const OPERATIONS = {
-  union: ADDITION,
-  subtract: SUBTRACTION,
-  intersect: INTERSECTION,
-};
+let worker = null;
+let requestId = 0;
+const pendingRequests = new Map();
+
+function csgWorker() {
+  if (!worker) {
+    worker = new Worker(new URL('./csgWorker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = (event) => {
+      const { id, positions, error } = event.data;
+      const settle = pendingRequests.get(id);
+      if (!settle) return;
+      pendingRequests.delete(id);
+      settle(error ? { error } : { positions });
+    };
+  }
+  return worker;
+}
 
 // The CSG evaluator requires `position`, `uv` and `normal` on every brush.
 // Loaded/legacy geometry may lack them (save/load doesn't persist `uv`), so
@@ -26,68 +35,37 @@ function ensureCSGAttributes(geometry) {
   }
 }
 
-// Bake a mesh's world transform into a fresh geometry, then wrap it in a Brush.
-// The input geometry is cloned so the original mesh (still in the scene) is untouched.
-function toBrush(mesh) {
-  mesh.updateMatrixWorld(true);
-  const geometry = mesh.geometry.clone();
-  geometry.applyMatrix4(mesh.matrixWorld);
-  ensureCSGAttributes(geometry);
-  const brush = new Brush(geometry);
-  brush.updateMatrixWorld(true);
-  return brush;
+// A geometry's attributes as transferable buffers. The arrays are copied so
+// the caller's geometry stays usable; the worker takes ownership of the
+// copies.
+function serializeGeometry(geometry) {
+  const position = geometry.attributes.position.array.slice();
+  const normal = geometry.attributes.normal ? geometry.attributes.normal.array.slice() : null;
+  const uv = geometry.attributes.uv ? geometry.attributes.uv.array.slice() : null;
+  const transfer = [position.buffer];
+  if (normal) transfer.push(normal.buffer);
+  if (uv) transfer.push(uv.buffer);
+  return { attributes: { position, normal, uv }, transfer };
 }
 
-// three-bvh-csg results use `drawRange` to hide unused triangles, which breaks
-// exporters (they read the full buffers) and can leave stale vertices around.
-// Rebuild a clean, non-indexed geometry that contains only the drawn triangles.
-function extractDrawnTriangles(geometry) {
-  const { start, count } = geometry.drawRange;
-  const index = geometry.index;
-  const position = geometry.attributes.position;
-
-  const total = index ? index.count : position.count;
-  const end = count === Infinity ? total : start + count;
-
-  const positions = new Float32Array((end - start) * 3);
-  let o = 0;
-  for (let i = start; i < end; i += 3) {
-    const a = index ? index.getX(i) : i;
-    const b = index ? index.getX(i + 1) : i + 1;
-    const c = index ? index.getX(i + 2) : i + 2;
-
-    positions[o++] = position.getX(a);
-    positions[o++] = position.getY(a);
-    positions[o++] = position.getZ(a);
-    positions[o++] = position.getX(b);
-    positions[o++] = position.getY(b);
-    positions[o++] = position.getZ(b);
-    positions[o++] = position.getX(c);
-    positions[o++] = position.getY(c);
-    positions[o++] = position.getZ(c);
-  }
-
-  const clean = new THREE.BufferGeometry();
-  clean.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  return clean;
+function evaluateInWorker(geometryA, geometryB, operation) {
+  ensureCSGAttributes(geometryA);
+  ensureCSGAttributes(geometryB);
+  const a = serializeGeometry(geometryA);
+  const b = serializeGeometry(geometryB);
+  return new Promise((resolve) => {
+    const id = requestId++;
+    pendingRequests.set(id, resolve);
+    csgWorker().postMessage({ id, operation, a: a.attributes, b: b.attributes }, [...a.transfer, ...b.transfer]);
+  });
 }
 
-// Geometry-level CSG in a shared local space. Used by shape factories that bake a
-// boolean into their own geometry (e.g. the dice pips), and by parametric
-// booleans that rebuild a result from its stored operand recipes.
-export function evaluateGeometries(geometryA, geometryB, operation = 'union') {
-  const brushA = new Brush(geometryA.clone());
-  const brushB = new Brush(geometryB.clone());
-  ensureCSGAttributes(brushA.geometry);
-  ensureCSGAttributes(brushB.geometry);
-  brushA.updateMatrixWorld(true);
-  brushB.updateMatrixWorld(true);
-
-  const result = evaluator.evaluate(brushA, brushB, OPERATIONS[operation] ?? ADDITION);
-  const geometry = extractDrawnTriangles(result.geometry);
-
-  // Results get chained (combined again), so they must carry the attributes CSG
-  // requires and sensible normals for lighting.
+// Rebuild a result geometry from the worker's positions. Results get chained
+// (combined again), so they must carry the attributes CSG requires and
+// sensible normals for lighting.
+function geometryFromPositions(positions) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
   if (!geometry.attributes.uv) {
     const uv = new Float32Array(geometry.attributes.position.count * 2);
@@ -95,12 +73,29 @@ export function evaluateGeometries(geometryA, geometryB, operation = 'union') {
   }
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
-
-  result.geometry.dispose();
-  brushA.geometry.dispose();
-  brushB.geometry.dispose();
-
   return geometry;
+}
+
+// Bake a mesh's world transform into a fresh geometry. The input geometry is
+// cloned so the original mesh (still in the scene) is untouched.
+function bakedGeometry(mesh) {
+  mesh.updateMatrixWorld(true);
+  const geometry = mesh.geometry.clone();
+  geometry.applyMatrix4(mesh.matrixWorld);
+  ensureCSGAttributes(geometry);
+  return geometry;
+}
+
+// Geometry-level CSG in a shared local space. Used by shape factories that
+// bake a boolean into their own geometry (e.g. the dice pips), and by
+// parametric booleans that rebuild a result from its stored operand recipes.
+// The inputs are consumed (disposed) by the evaluation.
+export async function evaluateGeometries(geometryA, geometryB, operation = 'union') {
+  const { positions, error } = await evaluateInWorker(geometryA, geometryB, operation);
+  geometryA.dispose();
+  geometryB.dispose();
+  if (error) throw new Error(error);
+  return geometryFromPositions(positions);
 }
 
 // Geometry-level CSG subtraction (see evaluateGeometries).
@@ -143,21 +138,16 @@ function finalizeGeometry(geometry, colorHex) {
   return mesh;
 }
 
-export function booleanOperation(meshA, meshB, operation = 'union') {
-  const op = OPERATIONS[operation] ?? ADDITION;
+export async function booleanOperation(meshA, meshB, operation = 'union') {
+  const geometryA = bakedGeometry(meshA);
+  const geometryB = bakedGeometry(meshB);
 
-  const brushA = toBrush(meshA);
-  const brushB = toBrush(meshB);
+  const { positions, error } = await evaluateInWorker(geometryA, geometryB, operation);
+  geometryA.dispose();
+  geometryB.dispose();
+  if (error) throw new Error(error);
 
-  const result = evaluator.evaluate(brushA, brushB, op);
-  const geometry = extractDrawnTriangles(result.geometry);
-
-  // Free the CSG intermediate geometries.
-  result.geometry.dispose();
-  brushA.geometry.dispose();
-  brushB.geometry.dispose();
-
-  return finalizeGeometry(geometry, meshA.material.color.getHex());
+  return finalizeGeometry(geometryFromPositions(positions), meshA.material.color.getHex());
 }
 
 // Bake a single mesh's world transform into a fresh, re-centered mesh (no CSG).
@@ -169,7 +159,7 @@ export function bakeMesh(mesh) {
 }
 
 // Flatten a group into a single mesh: union its solids, subtract its holes.
-export function combineGroupToMesh(group) {
+export async function combineGroupToMesh(group) {
   const meshes = [];
   group.traverse((o) => {
     if (o.isMesh && o.userData.referenceImage !== true) meshes.push(o);
@@ -181,13 +171,13 @@ export function combineGroupToMesh(group) {
 
   let result = bakeMesh(solids[0]);
   for (let i = 1; i < solids.length; i++) {
-    const next = booleanOperation(result, solids[i], 'union');
+    const next = await booleanOperation(result, solids[i], 'union');
     result.geometry.dispose();
     result.material.dispose();
     result = next;
   }
   for (const hole of holes) {
-    const next = booleanOperation(result, hole, 'subtract');
+    const next = await booleanOperation(result, hole, 'subtract');
     result.geometry.dispose();
     result.material.dispose();
     result = next;

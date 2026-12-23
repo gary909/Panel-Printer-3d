@@ -96,8 +96,15 @@ export function createInspectorActions({
 
   // Rebuild a shape after a parameter change. Text geometry needs its font, so it
   // rebuilds instantly when that font is cached and asynchronously otherwise.
-  function rebuildShape(mesh, params) {
-    if (mesh.userData.shapeType === "boolean") return rebuildBoolean(mesh, params);
+  // A parametric boolean rebuilds through the CSG worker, so the whole
+  // function is async; the boolean branch refreshes measurement itself once
+  // the new geometry lands.
+  async function rebuildShape(mesh, params) {
+    if (mesh.userData.shapeType === "boolean") {
+      const ok = await rebuildBoolean(mesh, params);
+      if (ok) updateMeasure();
+      return ok;
+    }
     if (mesh.userData.shapeType !== "text") return rebuildShapeGeometry(mesh, params);
     if (rebuildTextMeshSync(mesh, params)) return true;
     rebuildTextMesh(mesh, params).then(() => {
@@ -108,7 +115,7 @@ export function createInspectorActions({
     return true;
   }
 
-  function onParamChange(params, operandKey = null) {
+  async function onParamChange(params, operandKey = null) {
     if (lockedSelection()) return;
     const mesh = editableMesh(state.selected[0]);
     if (!mesh) return;
@@ -130,15 +137,21 @@ export function createInspectorActions({
         });
       }
     }
-    rebuildShape(mesh, next);
+    // The rebuild may run CSG passes in the worker; track it so the commit
+    // waits for the geometry (and params) to land before snapshotting.
+    const rebuild = rebuildShape(mesh, next);
+    resizeGesture.rebuild = rebuild;
+    await rebuild;
     updateMeasure();
     scheduleSave();
   }
 
-  function onParamCommit() {
+  async function onParamCommit() {
     if (!resizeGesture) return;
-    const { mesh, beforeParams } = resizeGesture;
+    const { mesh, beforeParams, rebuild } = resizeGesture;
     resizeGesture = null;
+    // Let the last in-flight rebuild finish so the after-snapshot is truthful.
+    if (rebuild) await rebuild;
     const afterParams = cloneParams(mesh.userData.params);
     if (JSON.stringify(beforeParams) !== JSON.stringify(afterParams)) {
       history.push(commandReshape(mesh, beforeParams, afterParams));

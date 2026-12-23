@@ -67,7 +67,9 @@ export function createTransformGestures({
     }
   });
 
-  transformControls.addEventListener('mouseUp', () => {
+  transformControls.addEventListener('mouseUp', () => { void onGizmoMouseUp(); });
+
+  async function onGizmoMouseUp() {
     const obj = transformControls.object;
     if (obj && gizmoBefore) {
       const after = captureTransform(obj);
@@ -76,7 +78,7 @@ export function createTransformGestures({
       const activeGesture = gestureOverlay.current();
       // On a scale gesture, fold the gizmo scale into the shape's dimensions so the
       // inspector Width/Height/Depth stay in sync, then reset the scale to 1×.
-      if (transformed && activeGesture && activeGesture.mode === 'scale' && activeGesture.startParams && bakeScaleIntoParams(obj)) {
+      if (transformed && activeGesture && activeGesture.mode === 'scale' && activeGesture.startParams && (await bakeScaleIntoParams(obj))) {
         commitHistory(
           commandScaleBake(
             obj,
@@ -98,7 +100,7 @@ export function createTransformGestures({
     gestureOverlay.end();
     updateMeasure();
     gestureOverlay.update();
-  });
+  }
 
   function commandTransform(mesh, before, after) {
     return {
@@ -182,21 +184,21 @@ export function createTransformGestures({
     if (committed) commitTransformGesture();
   }
 
-  function commitTransformGesture() {
+  async function commitTransformGesture() {
     if (!transformGesture) return;
     const gesture = transformGesture;
     transformGesture = null;
     // Fold any scale into the shape params so the dimension fields stay truthful.
     if (gesture.kind === 'size') {
-      gesture.entries.forEach(({ object, position }) => {
+      for (const { object, position } of gesture.entries) {
         const finalPosition = object.position.clone();
         const baseBefore = new THREE.Box3().setFromObject(object).min.y;
         object.position.copy(position);
-        if (object.userData.params && SHAPE_DEFS[object.userData.shapeType]) bakeScaleIntoParams(object);
+        if (object.userData.params && SHAPE_DEFS[object.userData.shapeType]) await bakeScaleIntoParams(object);
         object.position.copy(finalPosition);
         const baseAfter = new THREE.Box3().setFromObject(object).min.y;
         object.position.y += baseBefore - baseAfter;
-      });
+      }
     }
     const before = gesture.entries.map(({ object, position, scale, params }) => ({ object, position, scale, params }));
     const after = gesture.entries.map(({ object }) => ({

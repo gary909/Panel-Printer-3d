@@ -148,7 +148,7 @@ export function createProjectController({
     }
     const entry = createProject();
     if (!(await openProject(entry.id))) return;
-    const panel = addShape(
+    const panel = await addShape(
       template.rack ? 'rackPanel' : 'box',
       { w: template.w, h: template.h, d: template.d },
       { mainPanel: true }

@@ -114,7 +114,7 @@ test('duplicate offsets a clone by the snap step and undo removes it', () => {
   assert.equal(harness.state.shapes.length, 2, 'redo must restore the clone');
 });
 
-test('copy then paste adds a deserialized copy and undo removes it', () => {
+test('copy then paste adds a deserialized copy and undo removes it', async () => {
   const harness = createHarness();
   const mesh = addMesh(harness, makeMesh());
   mesh.userData.transparent = false;
@@ -125,7 +125,7 @@ test('copy then paste adds a deserialized copy and undo removes it', () => {
   assert.deepEqual(harness.calls.clipboardState, [true], 'copy must announce the clipboard');
 
   harness.state.selected = [];
-  harness.ops.pasteClipboard();
+  await harness.ops.pasteClipboard();
   assert.equal(harness.state.shapes.length, 2, 'paste must add the clipboard objects');
   const pasted = harness.state.shapes.find((o) => o !== mesh);
   assert.equal(pasted.userData.locked, false, 'pasted objects must be unlocked');

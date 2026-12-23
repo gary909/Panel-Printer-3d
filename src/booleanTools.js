@@ -67,11 +67,12 @@ export function createBooleanTools({
     return copy;
   }
 
-  // One operand's geometry, built in the result's local space.
-  function operandGeometry(entry) {
+  // One operand's geometry, built in the result's local space. Factories may
+  // bake CSG passes in the worker (rack panels), so the build is asynchronous.
+  async function operandGeometry(entry) {
     const def = SHAPE_DEFS[entry.shapeType];
     if (!def) return null;
-    const fresh = def.factory({ ...entry.params });
+    const fresh = await def.factory({ ...entry.params });
     fresh.updateMatrix();
     const matrix = new THREE.Matrix4().fromArray(entry.matrix || []).multiply(fresh.matrix);
     const geometry = fresh.geometry.clone();
@@ -82,16 +83,15 @@ export function createBooleanTools({
   }
 
   // Swap in a freshly evaluated geometry. The result's own transform is left alone:
-  // operand matrices already carry their placement inside it.
-  function rebuildBoolean(mesh, params) {
+  // operand matrices already carry their placement inside it. The evaluation
+  // runs in the CSG worker, so this is asynchronous.
+  async function rebuildBoolean(mesh, params) {
     if (!params || !params.op || !params.a || !params.b) return false;
-    const geometryA = operandGeometry(params.a);
-    const geometryB = operandGeometry(params.b);
+    const geometryA = await operandGeometry(params.a);
+    const geometryB = await operandGeometry(params.b);
     if (!geometryA || !geometryB) return false;
 
-    const geometry = evaluateGeometries(geometryA, geometryB, params.op);
-    geometryA.dispose();
-    geometryB.dispose();
+    const geometry = await evaluateGeometries(geometryA, geometryB, params.op);
 
     mesh.geometry.dispose();
     mesh.geometry = geometry;
@@ -101,11 +101,11 @@ export function createBooleanTools({
 
   // ---- toolbar action -----------------------------------------------------------
 
-  function onBoolean(op) {
+  async function onBoolean(op) {
     if (lockedSelection()) return;
     if (state.selected.length !== 2) return;
     const [aOrig, bOrig] = state.selected;
-    const result = runBoolean(aOrig, bOrig, op);
+    const result = await runBoolean(aOrig, bOrig, op);
     if (!result) return;
     setSelected([result]);
     commitHistory(commandBoolean(aOrig, bOrig, result));
@@ -116,16 +116,16 @@ export function createBooleanTools({
   // Build one boolean result from two operand objects and swap them out of the
   // scene/state. Returns the result mesh, or null when the operands cannot form
   // a solid (reference image, empty group, empty result). History/selection/save
-  // bookkeeping stays with the caller.
-  function runBoolean(aOrig, bOrig, op, { requireNonEmpty = false } = {}) {
+  // bookkeeping stays with the caller. The evaluation runs in the CSG worker.
+  async function runBoolean(aOrig, bOrig, op, { requireNonEmpty = false } = {}) {
     if (!aOrig || !bOrig) return null;
     if (aOrig.userData.referenceImage || bOrig.userData.referenceImage) return null;
     const carriesMainPanel = hasMainPanelFlag(aOrig) || hasMainPanelFlag(bOrig);
 
     let a = aOrig;
     let b = bOrig;
-    if (!a.isMesh) a = combineGroupToMesh(a);
-    if (!b.isMesh) b = combineGroupToMesh(b);
+    if (!a.isMesh) a = await combineGroupToMesh(a);
+    if (!b.isMesh) b = await combineGroupToMesh(b);
     if (!a || !b) return null;
 
     const disposeTemp = () => {
@@ -139,7 +139,7 @@ export function createBooleanTools({
       }
     };
 
-    const result = booleanOperation(a, b, op);
+    const result = await booleanOperation(a, b, op);
     if (requireNonEmpty && (!result.geometry.attributes.position || result.geometry.attributes.position.count === 0)) {
       result.geometry.dispose();
       result.material.dispose();
@@ -184,8 +184,8 @@ export function createBooleanTools({
   // Subtract a freshly placed hole cutter from its target and consume both into
   // the cut result. Returns false if the cut could not be made (empty result), so
   // the caller can fall back to placing a normal cutter.
-  function autoSubtractShape(target, cutter) {
-    const result = runBoolean(target, cutter, 'subtract', { requireNonEmpty: true });
+  async function autoSubtractShape(target, cutter) {
+    const result = await runBoolean(target, cutter, 'subtract', { requireNonEmpty: true });
     if (!result) return false;
     setSelected([result]);
     commitHistory(commandAutoSubtract(target, result));

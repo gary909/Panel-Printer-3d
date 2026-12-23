@@ -26,10 +26,12 @@ export function createReferenceEditing({
     return object && object.userData.referenceImage === true ? object : null;
   }
 
-  function commitReferenceGesture() {
+  async function commitReferenceGesture() {
     if (!referenceGesture) return;
-    const { mesh, before } = referenceGesture;
+    const { mesh, before, rebuild } = referenceGesture;
     referenceGesture = null;
+    // Let the last in-flight rebuild finish so the after-snapshot is truthful.
+    if (rebuild) await rebuild;
     const after = { ...mesh.userData.params };
     if (JSON.stringify(before) !== JSON.stringify(after)) {
       history.push(commandReshape(mesh, before, after));
@@ -38,18 +40,22 @@ export function createReferenceEditing({
     refreshUI();
   }
 
-  function onReferenceParam(patch, commit = false) {
+  async function onReferenceParam(patch, commit = false) {
     if (lockedSelection()) return;
     const mesh = referenceMesh();
     if (!mesh) return;
     if (!referenceGesture || referenceGesture.mesh !== mesh) {
       referenceGesture = { mesh, before: { ...mesh.userData.params } };
     }
-    rebuildShapeGeometry(mesh, { ...mesh.userData.params, ...patch });
+    // The rebuild may run CSG passes in the worker; track it so the commit
+    // waits for the geometry (and params) to land before snapshotting.
+    const rebuild = rebuildShapeGeometry(mesh, { ...mesh.userData.params, ...patch });
+    referenceGesture.rebuild = rebuild;
+    await rebuild;
     if (patch.onTop !== undefined) applyOnTopGhosts();
     updateMeasure();
     scheduleSave();
-    if (commit) commitReferenceGesture();
+    if (commit) await commitReferenceGesture();
   }
 
   async function onReferenceImage(file) {
@@ -63,7 +69,7 @@ export function createReferenceEditing({
       params.w = Math.max(1, Math.min(100, params.w));
       params.h = Math.max(1, Math.min(100, params.w / (processed.ratio || 1)));
     }
-    rebuildShapeGeometry(mesh, params);
+    await rebuildShapeGeometry(mesh, params);
     updateMeasure();
     commitHistory(commandReshape(mesh, before, { ...mesh.userData.params }));
   }

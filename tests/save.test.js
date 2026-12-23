@@ -26,12 +26,12 @@ function testMesh() {
   return mesh;
 }
 
-test('scenes serialize to the current version and round-trip transforms', () => {
+test('scenes serialize to the current version and round-trip transforms', async () => {
   const mesh = testMesh();
   const raw = serializeScene([mesh]);
   assert.equal(sceneVersion(raw), SCENE_VERSION);
 
-  const restored = deserializeScene(raw);
+  const restored = await deserializeScene(raw);
   assert.equal(restored.length, 1);
   assert.equal(restored[0].userData.shapeType, 'box');
   const restoredPosition = restored[0].position.toArray();
@@ -49,13 +49,13 @@ test('scenes serialize to the current version and round-trip transforms', () => 
   assert.equal(restored[0].geometry.attributes.position.count, 24);
 });
 
-test('groups round-trip with their children', () => {
+test('groups round-trip with their children', async () => {
   const group = new THREE.Group();
   group.position.set(1, 2, 3);
   group.add(testMesh());
   group.updateMatrix(true, true);
 
-  const restored = deserializeScene(serializeScene([group]));
+  const restored = await deserializeScene(serializeScene([group]));
   assert.equal(restored.length, 1);
   assert.equal(restored[0].isGroup, true);
   assert.deepEqual(restored[0].position.toArray(), group.position.toArray());
@@ -63,7 +63,7 @@ test('groups round-trip with their children', () => {
   assert.equal(restored[0].children[0].userData.shapeType, 'box');
 });
 
-test('v1 scenes migrate to the current version and mark a main panel', () => {
+test('v1 scenes migrate to the current version and mark a main panel', async () => {
   const mesh = testMesh();
   const raw = JSON.stringify({
     version: 1,
@@ -89,15 +89,15 @@ test('v1 scenes migrate to the current version and mark a main panel', () => {
   });
   assert.equal(mesh.userData.mainPanel, true);
 
-  const restored = deserializeScene(raw);
+  const restored = await deserializeScene(raw);
   assert.equal(restored.length, 1);
   assert.equal(restored[0].userData.mainPanel, true);
   assert.equal(restored[0].geometry.index.count, 3);
 });
 
-test('newer scene versions are refused without mutation', () => {
+test('newer scene versions are refused without mutation', async () => {
   const raw = JSON.stringify({ version: SCENE_VERSION + 1, objects: [] });
-  assert.throws(() => deserializeScene(raw), (error) => {
+  await assert.rejects(() => deserializeScene(raw), (error) => {
     assert.equal(error.name, 'NewerSceneError');
     assert.equal(error.sceneVersion, SCENE_VERSION + 1);
     return true;

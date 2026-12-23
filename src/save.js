@@ -122,7 +122,7 @@ function migrateScene(data, fromVersion) {
   return migrated;
 }
 
-function objectFromJSON(json) {
+async function objectFromJSON(json) {
   if (json.kind === 'mesh') {
     if (json.shapeType === "reference") {
       const reference = createReferenceImage(json.params || {});
@@ -133,9 +133,10 @@ function objectFromJSON(json) {
     }
     let geometry = geometryFromJSON(json.geometry);
     // Rack panels are regenerated from their stored params so older projects
-    // pick up the current (horizontal) mounting-slot geometry on load.
+    // pick up the current (horizontal) mounting-slot geometry on load. The
+    // regeneration runs its CSG passes in the worker, so it is asynchronous.
     if (json.shapeType === 'rackPanel' && json.params) {
-      const fresh = createRackPanel(json.params);
+      const fresh = await createRackPanel(json.params);
       geometry.dispose();
       geometry = fresh.geometry;
       fresh.material.dispose();
@@ -170,11 +171,13 @@ function objectFromJSON(json) {
   group.matrix.fromArray(json.matrix);
   group.matrix.decompose(group.position, group.quaternion, group.scale);
   group.rotation.setFromQuaternion(group.quaternion);
-  json.children.forEach((child) => group.add(objectFromJSON(child)));
+  for (const child of json.children) {
+    group.add(await objectFromJSON(child));
+  }
   return group;
 }
 
-export function deserializeScene(jsonString) {
+export async function deserializeScene(jsonString) {
   const data = JSON.parse(jsonString);
   const version = typeof data.version === 'number' ? data.version : 1;
   if (version > SCENE_VERSION) {
@@ -188,7 +191,13 @@ export function deserializeScene(jsonString) {
     throw error;
   }
   const migrated = migrateScene(data, version);
-  return (migrated.objects || []).map(objectFromJSON);
+  // Objects are rebuilt in order: a legacy rack panel regenerates through
+  // the CSG worker, so the whole restore is asynchronous.
+  const objects = [];
+  for (const entry of migrated.objects || []) {
+    objects.push(await objectFromJSON(entry));
+  }
+  return objects;
 }
 
 export function loadProject() {

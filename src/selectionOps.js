@@ -64,11 +64,13 @@ export function createSelectionOps({
     setClipboardState(true);
   }
 
-  function pasteClipboard() {
+  async function pasteClipboard() {
     if (!clipboard) return;
     let objects;
     try {
-      objects = deserializeScene(clipboard);
+      // Restoring a legacy rack panel regenerates it through the CSG worker,
+      // so the clipboard restore is asynchronous.
+      objects = await deserializeScene(clipboard);
     } catch {
       return;
     }

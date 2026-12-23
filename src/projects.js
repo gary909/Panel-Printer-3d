@@ -93,7 +93,11 @@ function migrateLegacyLocal() {
     const now = Date.now();
     let shapeCount = 0;
     try {
-      shapeCount = deserializeScene(legacy).length;
+      // Only the index label needs the count, so read it straight from the
+      // JSON instead of deserializing (legacy rack panels would regenerate
+      // through the CSG worker).
+      const data = JSON.parse(legacy);
+      shapeCount = Array.isArray(data.objects) ? data.objects.length : 0;
     } catch {
       shapeCount = 0;
     }
@@ -278,7 +282,9 @@ export async function loadProjectScene(id) {
   if (!raw) return empty;
 
   try {
-    const objects = deserializeScene(raw);
+    // A legacy rack panel regenerates through the CSG worker, so the restore
+    // is asynchronous.
+    const objects = await deserializeScene(raw);
     readOnlyProjects.delete(id);
     // Saving a scene stored in an older schema rewrites it in the current
     // format, so remember the original blob to back up before that first write.

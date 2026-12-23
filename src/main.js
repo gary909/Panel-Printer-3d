@@ -918,12 +918,14 @@ function commitShape(mesh, options = {}) {
   return mesh;
 }
 
-function addShape(type, params, options) {
+async function addShape(type, params, options) {
   if (type === 'text') {
     openTextDialog();
     return null;
   }
-  return commitShape(SHAPE_FACTORIES[type](params), options);
+  // Factories may bake CSG passes in the worker (rack slots, dice pips), so
+  // building the shape is asynchronous.
+  return commitShape(await SHAPE_FACTORIES[type](params), options);
 }
 
 function openTextDialog() {
@@ -1577,9 +1579,9 @@ const textDialog = createTextDialog({ onSubmit: addTextShape });
 const panelDialog = createPanelDialog({
   settings,
   onSettingsChange: updateSetting,
-  onCreate: (params, options = {}) => {
+  onCreate: async (params, options = {}) => {
     const { mainPanel = true, rack = false } = options;
-    const panel = addShape(rack ? 'rackPanel' : 'box', params, { mainPanel });
+    const panel = await addShape(rack ? 'rackPanel' : 'box', params, { mainPanel });
     // Tilt up into the flat 2D plan view of the new panel.
     cameraView.enterPanelPlanView(panel);
   },

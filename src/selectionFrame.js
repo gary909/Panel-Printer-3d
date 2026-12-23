@@ -338,10 +338,10 @@ export function createSelectionFrame({
     };
   }
 
-  function restoreLineEndpointState(mesh, state) {
+  async function restoreLineEndpointState(mesh, state) {
     if (state.params && mesh.userData.params) {
       mesh.userData.params = { ...state.params };
-      rebuildShapeGeometry(mesh, mesh.userData.params);
+      await rebuildShapeGeometry(mesh, mesh.userData.params);
     }
     mesh.position.copy(state.position);
     mesh.quaternion.copy(state.quaternion);
@@ -534,22 +534,22 @@ export function createSelectionFrame({
     updateMeasure();
   }
 
-  function restoreFrameStates(states) {
-    states.forEach(({ object, position, scale, params }) => {
+  async function restoreFrameStates(states) {
+    for (const { object, position, scale, params } of states) {
       if (params && object.userData.params) {
         object.userData.params = { ...params };
-        rebuildShapeGeometry(object, object.userData.params);
+        await rebuildShapeGeometry(object, object.userData.params);
       }
       object.position.copy(position);
       object.scale.copy(scale);
-    });
+    }
     syncGizmo();
     refresh();
     updateMeasure();
     scheduleSave();
   }
 
-  function frameDragEnd() {
+  async function frameDragEnd() {
     if (lineDrag) {
       endLineEndpointDrag();
       return;
@@ -583,17 +583,17 @@ export function createSelectionFrame({
       return;
     }
     const { snapshots } = frameDrag;
-    snapshots.forEach(({ object, position }) => {
+    for (const { object, position } of snapshots) {
       const finalPosition = object.position.clone();
       const baseBefore = new THREE.Box3().setFromObject(object).min.y;
       // Bake against the pre-drag position so the lift baked into params matches the original,
       // then restore the position the drag produced and pin the world base exactly.
       object.position.copy(position);
-      if (object.userData.params && SHAPE_DEFS[object.userData.shapeType]) bakeScaleIntoParams(object);
+      if (object.userData.params && SHAPE_DEFS[object.userData.shapeType]) await bakeScaleIntoParams(object);
       object.position.copy(finalPosition);
       const baseAfter = new THREE.Box3().setFromObject(object).min.y;
       object.position.y += baseBefore - baseAfter;
-    });
+    }
     const after = snapshots.map(({ object }) => ({
       object,
       position: object.position.clone(),

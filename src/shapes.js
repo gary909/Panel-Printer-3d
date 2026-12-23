@@ -169,7 +169,7 @@ function rackSlotCutterGeometry(slotWidth, slotLength, height) {
   return geometry;
 }
 
-export function createRackPanel({
+export async function createRackPanel({
   w = 482.6,
   h = 5,
   d = 44.45,
@@ -188,7 +188,9 @@ export function createRackPanel({
     // horizontal side.
     const cutter = rackSlotCutterGeometry(slot.d, slot.w, thick + 4);
     cutter.translate(slot.x, 0, slot.z);
-    const next = subtractGeometries(geometry, cutter);
+    // The subtraction runs in the CSG worker, so cutting the mounting slots
+    // never blocks the renderer.
+    const next = await subtractGeometries(geometry, cutter);
     geometry.dispose();
     cutter.dispose();
     geometry = next;
@@ -434,44 +436,51 @@ function diceGeometry(s, b, seg) {
   const cached = diceCache.get(key);
   if (cached) return cached;
 
+  // The cache stores the in-flight promise, so concurrent builds of the same
+  // dice dimensions share one worker round instead of queueing their own.
+  const promise = cutDiceGeometry(s, b, seg).then((geometry) => {
+    if (diceCache.size >= DICE_CACHE_LIMIT) {
+      diceCache.delete(diceCache.keys().next().value);
+    }
+    return geometry;
+  });
+  diceCache.set(key, promise);
+  return promise;
+}
+
+async function cutDiceGeometry(s, b, seg) {
   let geometry = new RoundedBoxGeometry(s, s, s, seg, Math.max(b, 0.001));
   const pipRadius = s * 0.105;
   const pipDepth = s * 0.055; // how far each pip sinks into the face
   const offset = s / 2 - pipDepth; // pip centre distance from the die centre
   const spread = s * 0.25; // pip spacing away from the face centre
 
-  DICE_FACES.forEach(({ normal, up, value }) => {
+  for (const { normal, up, value } of DICE_FACES) {
     const side = new THREE.Vector3().crossVectors(up, normal).normalize();
     // Pips are modelled facing +Z, then rotated onto their face.
     const basis = new THREE.Matrix4().makeBasis(side, up, normal);
-    DICE_PIPS[value].forEach(([u, v]) => {
+    for (const [u, v] of DICE_PIPS[value]) {
       const pip = new THREE.SphereGeometry(pipRadius, 10, 6);
       pip.translate(u * spread, v * spread, offset);
       pip.applyMatrix4(basis);
       // One subtraction per pip: a brush made of several disjoint solids is not
       // handled reliably by the CSG evaluator (it silently drops faces), so each
-      // dimple is cut on its own. Results are cached per size, so this only runs
-      // when the dimensions actually change.
-      const cut = subtractGeometries(geometry, pip);
+      // dimple is cut on its own — in the CSG worker, off the main thread.
+      const cut = await subtractGeometries(geometry, pip);
       geometry.dispose();
       geometry = cut;
       pip.dispose();
-    });
-  });
+    }
+  }
 
   geometry.computeVertexNormals();
-
-  if (diceCache.size >= DICE_CACHE_LIMIT) {
-    diceCache.delete(diceCache.keys().next().value);
-  }
-  diceCache.set(key, geometry);
   return geometry;
 }
 
-export function createDice({ s = 20, bevel = 1.5, steps = 3, color = 0xe8e6e1 } = {}) {
+export async function createDice({ s = 20, bevel = 1.5, steps = 3, color = 0xe8e6e1 } = {}) {
   const b = clampBevel(bevel, s / 4);
   const seg = Math.max(1, Math.min(12, Math.round(steps || 3)));
-  const geometry = fitGeometry(diceGeometry(s, b, seg).clone(), { x: s, y: s, z: s });
+  const geometry = fitGeometry((await diceGeometry(s, b, seg)).clone(), { x: s, y: s, z: s });
   const mesh = build(geometry, color, 'dice', { s, bevel, steps: seg });
   mesh.position.y = s / 2;
   return mesh;
@@ -560,21 +569,23 @@ export const SHAPE_FACTORIES = Object.fromEntries(
 );
 
 // Rebuild a shape's geometry in place, keeping its transform, color, and hole flag.
-export function rebuildShapeGeometry(mesh, params) {
+// Factories may bake CSG passes in the worker (rack panels, dice), so the
+// rebuild is asynchronous.
+export async function rebuildShapeGeometry(mesh, params) {
   const def = SHAPE_DEFS[mesh.userData.shapeType];
   if (!def) return false;
 
   // Compute the old grounded height so we can preserve any manual lift when the
   // dimensions change (a raised shape stays raised instead of snapping back down).
   const oldParams = mesh.userData.params ?? {};
-  const oldProbe = def.factory({ ...oldParams });
+  const oldProbe = await def.factory({ ...oldParams });
   const oldGroundY = oldProbe.position.y;
   oldProbe.geometry.dispose();
   oldProbe.material.dispose();
 
   const lift = mesh.position.y - oldGroundY;
 
-  const fresh = def.factory({ ...params });
+  const fresh = await def.factory({ ...params });
   mesh.geometry.dispose();
   mesh.geometry = fresh.geometry;
   mesh.position.y = fresh.position.y + lift;
@@ -593,8 +604,9 @@ export function rebuildShapeGeometry(mesh, params) {
 // Fold a shape's current (non-unit) scale into its dimension parameters and reset
 // the scale back to 1×. Width/Depth fold their own axes, height folds Y, and
 // radial parameters (radius/tube/base/size) fold the horizontal XZ scale. Returns
-// true if anything changed.
-export function bakeScaleIntoParams(mesh) {
+// true if anything changed. Asynchronous: the rebuild may run CSG passes in the
+// worker.
+export async function bakeScaleIntoParams(mesh) {
   const def = SHAPE_DEFS[mesh.userData.shapeType];
   if (!def || !mesh.userData.params) return false;
 
@@ -698,7 +710,7 @@ export function bakeScaleIntoParams(mesh) {
       return false;
   }
 
-  rebuildShapeGeometry(mesh, p);
+  await rebuildShapeGeometry(mesh, p);
   mesh.scale.set(1, 1, 1);
   return true;
 }

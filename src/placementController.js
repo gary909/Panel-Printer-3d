@@ -115,9 +115,9 @@ export function createPlacementController({
     saveSettings(settings);
   }
 
-  function refreshPlacementGhostGeometry() {
+  async function refreshPlacementGhostGeometry() {
     if (!placement) return;
-    rebuildShapeGeometry(placement.ghost, placement.params);
+    await rebuildShapeGeometry(placement.ghost, placement.params);
     if (placement.lineDraw) {
       placement.lineDraw.baseLength = Math.max(0.5, Number(placement.params.length) || placement.lineDraw.baseLength || 40);
     }
@@ -230,8 +230,20 @@ export function createPlacementController({
     syncMenuContext();
   }
 
-  function beginShapePlacement(type, params, options = {}) {
-    beginPlacement(SHAPE_FACTORIES[type](params), type, params, false, options);
+  // Shape factories may bake CSG passes (dice dimples, rack slots) that run in
+  // the worker, so building the ghost mesh is asynchronous. Show the tool as
+  // active with a wait cursor while the cut runs.
+  async function beginShapePlacement(type, params, options = {}) {
+    setActiveAddItem(options.itemId ?? type);
+    renderer.domElement.style.cursor = 'wait';
+    try {
+      const mesh = await SHAPE_FACTORIES[type](params);
+      beginPlacement(mesh, type, params, false, options);
+    } catch (error) {
+      renderer.domElement.style.cursor = '';
+      setActiveAddItem(null);
+      throw error;
+    }
   }
 
   // Hole cutters sit on the work plane and are made taller than the main panel so
@@ -483,7 +495,7 @@ export function createPlacementController({
     updateLineHint();
   }
 
-  function confirmPlacement(event) {
+  async function confirmPlacement(event) {
     if (!placement) return;
     if (placement.lineDraw) {
       if (event) updatePlacementFromEvent(event);
@@ -506,14 +518,14 @@ export function createPlacementController({
       mesh.position.copy(position);
     } else {
       disposeMeshResources(ghost);
-      mesh = SHAPE_FACTORIES[type](params);
+      mesh = await SHAPE_FACTORIES[type](params);
       // Factories ground the mesh with their own position.y, so add the placement
       // base height (0 on the work plane, panel top + epsilon for lifted items).
       mesh.position.set(position.x, mesh.position.y + baseY, position.z);
     }
     if (hole && autoSubtract) {
       const target = autoHoleTarget(mesh);
-      if (target && autoSubtractShape(target, mesh)) {
+      if (target && (await autoSubtractShape(target, mesh))) {
         syncMenuContext();
         return;
       }
