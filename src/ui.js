@@ -179,6 +179,10 @@ export function createUI({
     inspectorCloseTimer = null;
     inspector.classList.remove("closing");
     inspectorBody.hidden = true;
+    // The closing animation skips the class toggles in refresh(), so clear the
+    // placement / locked flags here — a cancel that lands mid-close otherwise
+    // leaves them until the next selection.
+    inspectorBody.classList.remove("placement", "locked");
     if (inspectorName) inspectorName.textContent = "";
     if (transformSection) transformSection.hidden = true;
     if (alignSection) alignSection.hidden = true;
