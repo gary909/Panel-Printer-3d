@@ -382,7 +382,7 @@ export function flushProjectScene(id, shapes) {
   commitScene(id, prepared);
 }
 
-export function getActiveProjectId() {
+function getActiveProjectId() {
   try {
     return localStorage.getItem(ACTIVE_KEY);
   } catch {

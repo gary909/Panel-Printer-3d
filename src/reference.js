@@ -3,8 +3,8 @@ import * as THREE from "three";
 // Reference images are flat, unlit quads used to trace over a picture. They are
 // ordinary meshes (so selection, undo and the gizmo work) but carry a
 // referenceImage flag so booleans, grouping and export skip them.
-export const DEFAULT_REFERENCE_SIZE = 100;
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const DEFAULT_REFERENCE_SIZE = 100;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGE_EDGE = 1024;
 
 const textureCache = new Map();
@@ -39,12 +39,12 @@ function createPlaceholderTexture() {
   return texture;
 }
 
-export function getPlaceholderTexture() {
+function getPlaceholderTexture() {
   if (!placeholderTexture) placeholderTexture = createPlaceholderTexture();
   return placeholderTexture;
 }
 
-export function getCachedTexture(dataUrl) {
+function getCachedTexture(dataUrl) {
   if (!dataUrl) return null;
   let entry = textureCache.get(dataUrl);
   if (!entry) {

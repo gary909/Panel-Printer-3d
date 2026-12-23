@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { createReferenceImage } from './reference.js';
 import { createRackPanel } from './shapes.js';
 
-const STORAGE_KEY = 'panel-printer-3d:project';
-
 // Serialize geometry ourselves (position/normal/index as plain arrays) rather than
 // relying on BufferGeometry.toJSON()/BufferGeometryLoader, whose formats drift
 // between three.js releases.
@@ -198,28 +196,5 @@ export async function deserializeScene(jsonString) {
     objects.push(await objectFromJSON(entry));
   }
   return objects;
-}
-
-export function loadProject() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw == null) return null;
-    return deserializeScene(raw);
-  } catch {
-    return null;
-  }
-}
-
-let warnedOverQuota = false;
-
-export function saveProject(shapes) {
-  try {
-    localStorage.setItem(STORAGE_KEY, serializeScene(shapes));
-  } catch (error) {
-    if (!warnedOverQuota) {
-      warnedOverQuota = true;
-      console.warn('Autosave skipped: project too large for localStorage.', error && error.message);
-    }
-  }
 }
 

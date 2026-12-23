@@ -5,7 +5,7 @@ import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 // Open-source typefaces bundled in public/fonts (see FONTS.md there). Each one is
 // fetched the first time it is used, then cached for the rest of the session.
 // New plain sans-serif families come first; legacy faces keep their existing IDs.
-export const TEXT_FONTS = [
+const TEXT_FONTS = [
   { id: "roboto_regular", label: "Roboto", weight: "Regular", preview: { family: "PPF_roboto_regular", file: "roboto_regular.woff2" } },
   { id: "roboto_bold", label: "Roboto", weight: "Bold", preview: { family: "PPF_roboto_bold", file: "roboto_bold.woff2" } },
   { id: "inter_regular", label: "Inter", weight: "Regular", preview: { family: "PPF_inter_regular", file: "inter_regular.woff2" } },
@@ -26,7 +26,7 @@ export const TEXT_FONTS = [
   { id: "gentilis_bold", label: "Gentilis", weight: "Bold" },
 ];
 
-export const TEXT_FONT_OPTIONS = TEXT_FONTS.map((font) => ({
+const TEXT_FONT_OPTIONS = TEXT_FONTS.map((font) => ({
   value: font.id,
   label: `${font.label} ${font.weight}`,
   previewFamily: font.preview ? font.preview.family : null,
@@ -98,7 +98,7 @@ function resolveId(id) {
   return TEXT_FONTS.some((font) => font.id === id) ? id : DEFAULT_TEXT_PARAMS.font;
 }
 
-export function loadFont(id = DEFAULT_TEXT_PARAMS.font) {
+function loadFont(id = DEFAULT_TEXT_PARAMS.font) {
   const key = resolveId(id);
   if (ready.has(key)) return Promise.resolve(ready.get(key));
   if (!pending.has(key)) {
@@ -146,7 +146,7 @@ function resolveOrientation(params) {
   return params.orientation === "flat" ? "flat" : "upright";
 }
 
-export function buildTextGeometry(font, params) {
+function buildTextGeometry(font, params) {
   const text = String(params.text ?? DEFAULT_TEXT_PARAMS.text) || " ";
   const geometry = new TextGeometry(text, { font, ...geometryOptions(params) });
   if (resolveOrientation(params) === "flat") geometry.rotateX(-Math.PI / 2);

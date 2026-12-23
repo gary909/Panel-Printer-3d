@@ -4,7 +4,7 @@ import { fromMm, getUnit } from './settings.js';
 // uses the compact subset marked `dialog: true` below so its Work area grid
 // controls stay visible without scrolling. Sizes are in millimetres:
 // width × length × height (height is the panel thickness).
-export const PANEL_PRESET_GROUPS = [
+const PANEL_PRESET_GROUPS = [
   {
     label: 'Generic',
     columns: 2,

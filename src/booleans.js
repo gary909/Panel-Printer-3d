@@ -151,7 +151,7 @@ export async function booleanOperation(meshA, meshB, operation = 'union') {
 }
 
 // Bake a single mesh's world transform into a fresh, re-centered mesh (no CSG).
-export function bakeMesh(mesh) {
+function bakeMesh(mesh) {
   mesh.updateMatrixWorld(true);
   const geometry = mesh.geometry.clone();
   geometry.applyMatrix4(mesh.matrixWorld);

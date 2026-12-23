@@ -123,7 +123,7 @@ function annulusProfile(rOuter, wall, h) {
 // All primitives are created with their base resting on the ground plane (y = 0),
 // so they drop in nicely on the grid.
 
-export function createBox({ w = 20, h = 20, d = 20, bevel = 0, steps = 3, color = DEFAULT_PANEL_COLOR } = {}) {
+function createBox({ w = 20, h = 20, d = 20, bevel = 0, steps = 3, color = DEFAULT_PANEL_COLOR } = {}) {
   const b = clampBevel(bevel, Math.min(w, h, d) / 2);
   // `steps` is how many facets the rounded bevel uses per quarter arc
   // (1 = a single chamfer facet, higher = smoother).
@@ -209,7 +209,7 @@ export async function createRackPanel({
   return mesh;
 }
 
-export function createCylinder({ r = 10, h = 20, sides = SEGMENTS, bevel = 0, color = 0x59a96a } = {}) {
+function createCylinder({ r = 10, h = 20, sides = SEGMENTS, bevel = 0, color = 0x59a96a } = {}) {
   const seg = Math.max(3, Math.round(sides));
   const b = clampBevel(bevel, Math.min(r, h / 2));
   const geometry = b > 0
@@ -221,7 +221,7 @@ export function createCylinder({ r = 10, h = 20, sides = SEGMENTS, bevel = 0, co
   return mesh;
 }
 
-export function createSphere({ r = 10, steps = SEGMENTS, color = 0xf2b134 } = {}) {
+function createSphere({ r = 10, steps = SEGMENTS, color = 0xf2b134 } = {}) {
   const seg = Math.max(3, Math.round(steps));
   const heightSeg = Math.max(2, Math.round((seg * 2) / 3));
   const geometry = fitGeometry(new THREE.SphereGeometry(r, seg, heightSeg), { x: r * 2, y: r * 2, z: r * 2 });
@@ -230,7 +230,7 @@ export function createSphere({ r = 10, steps = SEGMENTS, color = 0xf2b134 } = {}
   return mesh;
 }
 
-export function createCone({ r = 10, h = 20, sides = SEGMENTS, bevel = 0, color = 0xe8844d } = {}) {
+function createCone({ r = 10, h = 20, sides = SEGMENTS, bevel = 0, color = 0xe8844d } = {}) {
   const seg = Math.max(3, Math.round(sides));
   const b = clampBevel(bevel, Math.min(r, h / 2));
   const geometry = b > 0
@@ -242,7 +242,7 @@ export function createCone({ r = 10, h = 20, sides = SEGMENTS, bevel = 0, color 
   return mesh;
 }
 
-export function createTorus({ r = 10, tube = 4, sides = SEGMENTS, color = 0x9b6dd6 } = {}) {
+function createTorus({ r = 10, tube = 4, sides = SEGMENTS, color = 0x9b6dd6 } = {}) {
   const seg = Math.max(3, Math.round(sides));
   const geometry = fitGeometry(new THREE.TorusGeometry(r, tube, 24, seg), { x: (r + tube) * 2, y: tube * 2, z: (r + tube) * 2 });
   const mesh = build(geometry, color, 'torus', { r, tube, sides: seg });
@@ -250,7 +250,7 @@ export function createTorus({ r = 10, tube = 4, sides = SEGMENTS, color = 0x9b6d
   return mesh;
 }
 
-export function createWedge({ w = 20, h = 20, d = 20, bevel = 0, color = 0x5a9bd4 } = {}) {
+function createWedge({ w = 20, h = 20, d = 20, bevel = 0, color = 0x5a9bd4 } = {}) {
   const b = clampBevel(bevel, Math.min(w, h, d) / 4);
   // Inset the profile and depth by the bevel so the extrusion still measures
   // w × h × d once the bevel grows it back out.
@@ -271,7 +271,7 @@ export function createWedge({ w = 20, h = 20, d = 20, bevel = 0, color = 0x5a9bd
   return mesh;
 }
 
-export function createPyramid({ s = 20, h = 20, sides = 4, bevel = 0, color = 0xe8a33d } = {}) {
+function createPyramid({ s = 20, h = 20, sides = 4, bevel = 0, color = 0xe8a33d } = {}) {
   const seg = Math.max(3, Math.round(sides));
   const b = clampBevel(bevel, Math.min(s, h / 2));
   const geometry = b > 0
@@ -285,7 +285,7 @@ export function createPyramid({ s = 20, h = 20, sides = 4, bevel = 0, color = 0x
   return mesh;
 }
 
-export function createHemisphere({ r = 10, steps = SEGMENTS, color = 0x4aa88a } = {}) {
+function createHemisphere({ r = 10, steps = SEGMENTS, color = 0x4aa88a } = {}) {
   const seg = Math.max(3, Math.round(steps));
   const heightSeg = Math.max(2, Math.round(seg / 3));
   const geometry = fitGeometry(
@@ -297,7 +297,7 @@ export function createHemisphere({ r = 10, steps = SEGMENTS, color = 0x4aa88a } 
   return mesh;
 }
 
-export function createPrism({ r = 10, h = 20, sides = 3, bevel = 0, color = 0x7d6bd4 } = {}) {
+function createPrism({ r = 10, h = 20, sides = 3, bevel = 0, color = 0x7d6bd4 } = {}) {
   const seg = Math.max(3, Math.round(sides));
   const b = clampBevel(bevel, Math.min(r, h / 2));
   const geometry = b > 0
@@ -325,7 +325,7 @@ function starShape(outer, inner, points) {
   return shape;
 }
 
-export function createStar({ outer = 12, points = 5, d = 4, bevel = 0, color = 0xedd24a } = {}) {
+function createStar({ outer = 12, points = 5, d = 4, bevel = 0, color = 0xedd24a } = {}) {
   const p = Math.max(3, Math.round(points || 5));
   const b = clampBevel(bevel, Math.min(outer * 0.6, d / 2));
   // Inset the outline/depth by the bevel so the finished star keeps its size.
@@ -348,7 +348,7 @@ export function createStar({ outer = 12, points = 5, d = 4, bevel = 0, color = 0
 // Gable roof: a triangle profile across the width, extruded along the depth so
 // the ridge runs front-to-back. As with the wedge, the profile and depth are
 // inset by the bevel so the finished solid still measures w x h x d.
-export function createRoof({ w = 20, h = 12, d = 20, bevel = 0, color = 0xc9714a } = {}) {
+function createRoof({ w = 20, h = 12, d = 20, bevel = 0, color = 0xc9714a } = {}) {
   const b = clampBevel(bevel, Math.min(w, h, d) / 4);
   const sw = Math.max(0.05, w - 2 * b);
   const sh = Math.max(0.05, h - 2 * b);
@@ -368,7 +368,7 @@ export function createRoof({ w = 20, h = 12, d = 20, bevel = 0, color = 0xc9714a
 
 // Rounded roof: same footprint as the gable roof, but the ridge is a half
 // ellipse instead of an apex, giving the curved/barrel roof look.
-export function createRoundedRoof({ w = 20, h = 12, d = 20, bevel = 0, color = 0xa8563f } = {}) {
+function createRoundedRoof({ w = 20, h = 12, d = 20, bevel = 0, color = 0xa8563f } = {}) {
   const b = clampBevel(bevel, Math.min(w / 2, h, d) / 4);
   const rw = Math.max(0.05, w / 2 - b);
   const rh = Math.max(0.05, h - b);
@@ -396,11 +396,11 @@ function hollowMesh({ type, r, wall, h, sides, color }) {
   return mesh;
 }
 
-export function createTube({ r = 10, wall = 2, h = 20, sides = SEGMENTS, color = 0x6f8296 } = {}) {
+function createTube({ r = 10, wall = 2, h = 20, sides = SEGMENTS, color = 0x6f8296 } = {}) {
   return hollowMesh({ type: 'tube', r, wall, h, sides, color });
 }
 
-export function createRing({ r = 12, wall = 3, h = 4, sides = SEGMENTS, color = 0x5f9ea0 } = {}) {
+function createRing({ r = 12, wall = 3, h = 4, sides = SEGMENTS, color = 0x5f9ea0 } = {}) {
   return hollowMesh({ type: 'ring', r, wall, h, sides, color });
 }
 
@@ -477,7 +477,7 @@ async function cutDiceGeometry(s, b, seg) {
   return geometry;
 }
 
-export async function createDice({ s = 20, bevel = 1.5, steps = 3, color = 0xe8e6e1 } = {}) {
+async function createDice({ s = 20, bevel = 1.5, steps = 3, color = 0xe8e6e1 } = {}) {
   const b = clampBevel(bevel, s / 4);
   const seg = Math.max(1, Math.min(12, Math.round(steps || 3)));
   const geometry = fitGeometry((await diceGeometry(s, b, seg)).clone(), { x: s, y: s, z: s });
@@ -487,7 +487,7 @@ export async function createDice({ s = 20, bevel = 1.5, steps = 3, color = 0xe8e
 }
 
 // Faceted gem: pointed pavilion, girdle, short crown and a flat table.
-export function createDiamond({ r = 10, h = 16, sides = 8, color = 0x7fd4e8 } = {}) {
+function createDiamond({ r = 10, h = 16, sides = 8, color = 0x7fd4e8 } = {}) {
   const seg = Math.max(4, Math.round(sides));
   const girdle = h * 0.65;
   const profile = [
@@ -509,7 +509,7 @@ export function createDiamond({ r = 10, h = 16, sides = 8, color = 0x7fd4e8 } = 
 }
 
 // Paraboloid of revolution: radius r at the base, narrowing to a point at height h.
-export function createParaboloid({ r = 10, h = 20, sides = SEGMENTS, color = 0xe0a0b0 } = {}) {
+function createParaboloid({ r = 10, h = 20, sides = SEGMENTS, color = 0xe0a0b0 } = {}) {
   const seg = Math.max(3, Math.round(sides));
   const steps = 24;
   const profile = [];

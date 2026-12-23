@@ -153,7 +153,7 @@ function createMaterial({ width, length, steps, colors }) {
   });
 }
 
-export function buildGrid({ width, length, thinStep, midStep, coarseStep, background }) {
+function buildGrid({ width, length, thinStep, midStep, coarseStep, background }) {
   const group = new THREE.Group();
   group.name = "work-grid";
   const material = createMaterial({ width, length, steps: { thin: thinStep, mid: midStep, coarse: coarseStep }, colors: palette(background) });

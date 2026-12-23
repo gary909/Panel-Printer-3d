@@ -108,7 +108,7 @@ let studioScale = 0;
 // Size the sun and its shadow camera from the work area so a 20 cm bed is fully
 // lit without wasting shadow resolution on a small grid. The key-light angle is
 // applied every time so direction changes work even when the grid size is unchanged.
-export function applyStudioScale(lights, width, length, directionDeg = 40) {
+function applyStudioScale(lights, width, length, directionDeg = 40) {
   const max = Math.max(width || 40, length || 40);
   const sun = lights.sun;
   const angle = THREE.MathUtils.degToRad(directionDeg);
@@ -201,7 +201,7 @@ export function applyLighting(lights, scene, ground, settings = {}) {
 // slightly lifted cool tint that still reads as a shadow, while light
 // backgrounds keep the classic darkened shadow. `strength` scales the opacity
 // from the active lighting preset.
-export function applyShadowTint(ground, background, strength = 1) {
+function applyShadowTint(ground, background, strength = 1) {
   if (!ground || !ground.material) return;
   const bg = new THREE.Color(background || "#000000");
   const luma = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;

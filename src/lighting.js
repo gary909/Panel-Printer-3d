@@ -7,8 +7,8 @@ export const LIGHTING_DEFAULTS = Object.freeze({
   lightDirection: 40,
 });
 
-export const LIGHTING_BRIGHTNESS_MIN = 0.7;
-export const LIGHTING_BRIGHTNESS_MAX = 1.3;
+const LIGHTING_BRIGHTNESS_MIN = 0.7;
+const LIGHTING_BRIGHTNESS_MAX = 1.3;
 export const LIGHTING_BRIGHTNESS_STEP = 0.1;
 export const LIGHT_DIRECTION_STEP = 15;
 
@@ -24,7 +24,7 @@ export const LIGHTING_PRESET_OPTIONS = Object.freeze(
   Object.entries(LIGHTING_PRESETS).map(([value, preset]) => ({ value, label: preset.label }))
 );
 
-export function clampLightingBrightness(value) {
+function clampLightingBrightness(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return LIGHTING_DEFAULTS.lightingBrightness;
   const clamped = Math.min(LIGHTING_BRIGHTNESS_MAX, Math.max(LIGHTING_BRIGHTNESS_MIN, number));
@@ -35,7 +35,7 @@ export function stepLightingBrightness(value, delta) {
   return clampLightingBrightness(Number(value) + Number(delta));
 }
 
-export function normalizeLightDirection(value) {
+function normalizeLightDirection(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return LIGHTING_DEFAULTS.lightDirection;
   return Math.min(360, Math.max(0, Math.round(number)));

@@ -85,7 +85,7 @@ function prepareMesh(entry, world) {
   return { wx, wz, visible, minX, maxX, minZ, maxZ, maxY, fill: fillFor(entry) };
 }
 
-export function renderSceneThumbnail(raw) {
+function renderSceneThumbnail(raw) {
   let data;
   try {
     data = JSON.parse(raw);

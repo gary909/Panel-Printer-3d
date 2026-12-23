@@ -5,15 +5,6 @@ import * as THREE from "three";
 
 export const CORNER_HANDLES = ["nw", "ne", "sw", "se"];
 
-export function unionBounds(objects) {
-  const box = new THREE.Box3();
-  objects.forEach((object) => {
-    object.updateWorldMatrix(true, false);
-    box.expandByObject(object);
-  });
-  return box;
-}
-
 export function snapTo(value, step) {
   const s = Number(step);
   if (!(s > 0)) return value;

@@ -1,17 +1,17 @@
 // Standard rack-ear mounting slot layout (mm), shared by the rack panel shape
 // and the Home template previews so both always agree.
-export const RACK_U_HEIGHT = 44.45;
+const RACK_U_HEIGHT = 44.45;
 export const RACK_EAR_INSET = 8.74;
 export const RACK_SLOT_WIDTH = 7.1; // short side / cutter diameter (vertical, Z)
 export const RACK_SLOT_LENGTH = 9.5; // long side (horizontal, X)
-export const RACK_EDGE_INSET = 6.35; // 1U–4U two-row centres 0.25 in from top/bottom edges
+const RACK_EDGE_INSET = 6.35; // 1U–4U two-row centres 0.25 in from top/bottom edges
 
 // Row-centre offsets from the panel centre (mm) for the taller rack panels,
 // taken from the Hammond PBPA 5U–10U drawings. On our nominal U x 44.45 mm
 // heights every panel here has a symmetrical 38.1 mm outer row margin.
 // 5U uses two rows per ear (4 slots total); 6U–10U use four rows per ear
 // (8 slots total).
-export const RACK_MULTI_ROW_OFFSETS = {
+const RACK_MULTI_ROW_OFFSETS = {
   5: [-73.025, 73.025],
   6: [-95.25, -38.1, 38.1, 95.25],
   7: [-117.475, -28.575, 28.575, 117.475],
