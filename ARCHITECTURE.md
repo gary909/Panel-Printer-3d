@@ -83,10 +83,12 @@ closure seams, never by value.
 
 ## Build layout
 
-`vite.config.js` splits long-lived vendor chunks (`vendor-three`,
-`vendor-csg`), so web deployments re-download only the small app chunk
-(~236 KB) on a release. `exporter.js` (and `fflate`/`threeMF` with it) is
-dynamically imported on first export and never touches the initial load.
+`vite.config.js` splits a long-lived `vendor-three` chunk, and CSG evaluation
+(plus the three-bvh-csg / three-mesh-bvh code it needs) lives in a lazy
+`csgWorker` Web Worker chunk, so heavy boolean passes never block the renderer
+and web deployments re-download only the small app chunk (~237 KB) on a
+release. `exporter.js` (and `fflate`/`threeMF` with it) is dynamically
+imported on first export and never touches the initial load.
 
 ## Validation conventions
 
