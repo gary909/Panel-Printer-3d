@@ -219,7 +219,10 @@ function updateDropButton() {
   if (dropBtn) dropBtn.disabled = state.selected.length === 0;
 }
 
-dropBtn?.addEventListener("click", dropSelection);
+// Lazy closure: dropSelection is destructured from selectionOps further down,
+// so a direct reference here would hit the temporal dead zone during module
+// evaluation (dev serves native ESM, evaluated strictly top to bottom).
+dropBtn?.addEventListener("click", () => dropSelection());
 
 // Settings (loaded from localStorage and applied to the scene).
 const settings = loadSettings();
