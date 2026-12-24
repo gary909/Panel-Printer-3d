@@ -17,7 +17,9 @@ export function createRenderer(container) {
   // Light clear colour from the first frame; applySettings() replaces it.
   renderer.setClearColor(0xf6f7f9, 1);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // three r187 removed PCFSoftShadowMap and falls back to PCFShadowMap itself;
+  // ask for it directly so the renderer stops logging the deprecation warning.
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   container.appendChild(renderer.domElement);
