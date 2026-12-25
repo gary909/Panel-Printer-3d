@@ -8,8 +8,10 @@ import { createMeasure, layoutMeasure } from './resizeFrame.js';
 // Live coordinate guide shown while a shape is being placed: tick-marked
 // rulers along the main panel's top and left edges, plus two dimension lines
 // that link the ghost to its X/Y coordinates measured from the panel's
-// top-left corner (0, 0). Purely visual — it sits on the work plane with depth
-// testing off, so the panel and other shapes can never hide it.
+// top-left corner (0, 0). Each readout chip rides the moving end of its line so
+// it tracks the shape 1:1 instead of advancing at the line midpoint's half
+// speed. Purely visual — it sits on the work plane with depth testing off, so
+// the panel and other shapes can never hide it.
 const UP = new THREE.Vector3(0, 1, 0);
 const PLANE_Y = 0.07; // just above the grid (0.02) and the work ruler (0.05)
 const TAPE_ORDER = 985;
@@ -122,7 +124,8 @@ export function createPlacementGuide() {
     connectors.forEach((rod) => rod.material.color.set(theme.ink));
     centre.set(minX + width / 2, PLANE_Y, minZ + depth / 2);
 
-    // X: along the panel's top edge, 0 at the top-left corner.
+    // X: along the panel's top edge, 0 at the top-left corner. The readout chip
+    // rides the moving end (chipAt) so it tracks the object 1:1 along the ruler.
     const hasX = Math.abs(dx) > 1e-3;
     xMeasure.group.visible = hasX;
     if (hasX) {
@@ -130,7 +133,7 @@ export function createPlacementGuide() {
       to.set(ghostX, PLANE_Y, minZ);
       layoutMeasure(
         xMeasure,
-        { text: `X ${fmt(dx)}`, from, to, level: true, gapAxis: 'width' },
+        { text: `X ${fmt(dx)}`, from, to, level: true, gapAxis: 'width', chipAt: to },
         camera,
         viewportWidth,
         viewportHeight,
@@ -145,7 +148,7 @@ export function createPlacementGuide() {
       to.set(minX, PLANE_Y, ghostZ);
       layoutMeasure(
         yMeasure,
-        { text: `Y ${fmt(dy)}`, from, to, level: true },
+        { text: `Y ${fmt(dy)}`, from, to, level: true, chipAt: to },
         camera,
         viewportWidth,
         viewportHeight,

@@ -267,8 +267,11 @@ export function createTransformGestures({
     bodyDrag.entries.forEach(({ object, before }) => {
       object.position.set(before.position.x + dx, before.position.y, before.position.z + dz);
     });
-    gestureOverlay.update();
+    // Measure first: updateMeasure invalidates the shared selection-bounds cache
+    // the overlay's move guide reads, so the guide tracks the current position
+    // instead of trailing one pointer event behind. Mirrors the gizmo order.
     updateMeasure();
+    gestureOverlay.update();
     refreshUI();
   }
 

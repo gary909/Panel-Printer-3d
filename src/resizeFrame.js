@@ -316,14 +316,19 @@ export function layoutMeasure(measure, spec, camera, viewportWidth, viewportHeig
   const h = CHIP_PX_H * wpp;
   const w = h * measure.aspect;
   const gap = (gapAxis === "width" ? w : h) / 2 + CHIP_GAP_PX * wpp;
-  measure.chip.position.copy(mid).addScaledVector(chipDirection(camera, from, to, mid, centre, viewportWidth, viewportHeight), gap);
+  // Where the chip sits along its line: the midpoint by default. A measure pinned
+  // to a fixed anchor (the coordinate guide's panel corner) passes the moving end
+  // as `chipAt`, so the readout rides with the dragged object instead of the
+  // midpoint-only offset advancing at half the object's speed.
+  const anchor = spec.chipAt ? spec.chipAt.clone() : mid;
+  measure.chip.position.copy(anchor).addScaledVector(chipDirection(camera, from, to, anchor, centre, viewportWidth, viewportHeight), gap);
   if (level === true) {
-    // Keep this chip level with the midpoint of its line: the perpendicular
+    // Keep this chip level with its anchor point on the line: the perpendicular
     // offset can otherwise drop it below the line on steep (depth) edges.
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     const chipNdc = measure.chip.position.clone().project(camera);
-    const midNdc = mid.clone().project(camera);
-    const lift = (midNdc.y - chipNdc.y) * wpp * viewportHeight * 0.5;
+    const anchorNdc = anchor.clone().project(camera);
+    const lift = (anchorNdc.y - chipNdc.y) * wpp * viewportHeight * 0.5;
     if (lift > 0) measure.chip.position.addScaledVector(up, lift);
   }
   measure.chip.scale.set(w, h, 1);

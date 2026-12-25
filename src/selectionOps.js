@@ -139,10 +139,10 @@ export function createSelectionOps({
       o.position.x += dx;
       o.position.z += dz;
     });
-    updateMoveGuide();
-    // The render loop no longer recomputes these fields every frame, so each nudge
-    // updates them directly.
+    // Refresh the measured fields first: updateMeasure also invalidates the
+    // selection-bounds cache that the move guide reads.
     updateMeasure();
+    updateMoveGuide();
     scheduleSave();
   }
 

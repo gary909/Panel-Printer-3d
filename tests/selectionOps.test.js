@@ -22,7 +22,7 @@ function createHarness() {
   const defaultBox = () => ({ min: { x: 0, y: 0, z: 0 }, max: { x: 10, y: 0, z: 10 } });
   const calls = {
     save: 0, refresh: 0, measure: 0, historyState: 0, clipboardState: [],
-    toggleHole: [], moveGuide: 0, clearGuide: 0, selected: [],
+    toggleHole: [], moveGuide: 0, clearGuide: 0, selected: [], order: [],
   };
   const commands = createCommands({
     scene,
@@ -66,9 +66,9 @@ function createHarness() {
     objectBox: (object) => boxes.get(object) || defaultBox(),
     history,
     updateHistoryUI: () => { calls.historyState += 1; },
-    updateMeasure: () => { calls.measure += 1; },
+    updateMeasure: () => { calls.measure += 1; calls.order.push('measure'); },
     onToggleHole: (isHole) => { calls.toggleHole.push(isHole); },
-    updateMoveGuide: () => { calls.moveGuide += 1; },
+    updateMoveGuide: () => { calls.moveGuide += 1; calls.order.push('moveGuide'); },
     clearMoveGuide: () => { calls.clearGuide += 1; },
     refreshUI: () => { calls.refresh += 1; },
     scheduleSave: () => { calls.save += 1; },
@@ -222,6 +222,22 @@ test('a nudge burst collapses into a single undo step', () => {
 
   harness.commands.performUndo();
   assert.equal(mesh.position.x, 0, 'one undo must revert the whole burst');
+});
+
+test('onNudge refreshes the measured bounds before the move guide reads them', () => {
+  const harness = createHarness();
+  const mesh = addMesh(harness, makeMesh());
+  harness.state.selected = [mesh];
+
+  harness.ops.onNudge(1, 0);
+
+  const measureAt = harness.calls.order.indexOf('measure');
+  const guideAt = harness.calls.order.indexOf('moveGuide');
+  assert.ok(measureAt !== -1 && guideAt !== -1, 'both seams run during a nudge');
+  assert.ok(
+    measureAt < guideAt,
+    'updateMeasure must run before updateMoveGuide so the guide reads the fresh selection bounds',
+  );
 });
 
 test('toggleHoleShortcut flips the primary shape to the opposite state', () => {

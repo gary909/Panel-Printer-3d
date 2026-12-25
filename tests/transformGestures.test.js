@@ -12,7 +12,7 @@ import { createTransformGestures } from '../src/transformGestures.js';
 function createHarness() {
   const state = { shapes: [], selected: [], snap: 2 };
   const history = createHistory();
-  const calls = { moveGuide: 0, clearGuide: 0, refresh: 0, save: 0, measure: 0, frameDragging: false };
+  const calls = { moveGuide: 0, clearGuide: 0, refresh: 0, save: 0, measure: 0, frameDragging: false, order: [] };
   const scene = { objects: [], add(o) { this.objects.push(o); }, remove(o) { this.objects = this.objects.filter((x) => x !== o); } };
   const commands = createCommands({
     scene,
@@ -36,7 +36,7 @@ function createHarness() {
     beginTranslate: () => {},
     beginFromGizmo: () => {},
     end: () => {},
-    update: () => {},
+    update: () => { calls.order.push('overlay'); },
   };
   const gestures = createTransformGestures({
     transformControls,
@@ -52,7 +52,7 @@ function createHarness() {
     objectBox: () => new THREE.Box3(),
     getSelectionBounds: () => new THREE.Box3(),
     lockedSelection: () => state.selected.some((o) => o.userData.locked === true),
-    updateMeasure: () => { calls.measure += 1; },
+    updateMeasure: () => { calls.measure += 1; calls.order.push('measure'); },
     syncGizmo: () => {},
     refreshUI: () => { calls.refresh += 1; },
     scheduleSave: () => { calls.save += 1; },
@@ -166,4 +166,22 @@ test('a drag that snaps back to zero movement does not create history', () => {
   h.gestures.endBodyDrag();
   assert.equal(h.history.canUndo(), false, 'a snapped-to-zero drag must not create history');
   assert.deepEqual(mesh.position.toArray(), [0, 1, 0]);
+});
+
+test('moveBodyDrag refreshes the measured bounds before the overlay reads them', () => {
+  const h = createHarness();
+  const mesh = makeMesh();
+  h.state.shapes.push(mesh);
+
+  h.gestures.beginBodyDrag(mesh, downRay(0, 0), {});
+  h.calls.order.length = 0;
+  h.gestures.moveBodyDrag(downRay(6, 0));
+
+  const measureAt = h.calls.order.indexOf('measure');
+  const overlayAt = h.calls.order.indexOf('overlay');
+  assert.ok(measureAt !== -1 && overlayAt !== -1, 'both seams run during the move');
+  assert.ok(
+    measureAt < overlayAt,
+    'updateMeasure must run before gestureOverlay.update so the move guide reads the fresh selection bounds',
+  );
 });
