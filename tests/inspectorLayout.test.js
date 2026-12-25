@@ -55,3 +55,12 @@ test('the view cube clears the widened inspector panel', () => {
   assert.ok(Number.isFinite(panelW) && Number.isFinite(cubeRight), 'panel width and view cube offset parse');
   assert.equal(cubeRight, panelW + 32, 'view cube right = panel width + 16px margin + 16px gap');
 });
+
+test('inspector checkboxes paint a white tick on the accent fill', () => {
+  const base = CSS.match(/#inspector input\[type='checkbox'\]\s*\{[^}]*\}/);
+  const checked = CSS.match(/#inspector input\[type='checkbox'\]:checked\s*\{[^}]*\}/);
+  assert.ok(base && checked, 'both custom checkbox rules exist');
+  assert.match(base[0], /appearance:\s*none/, 'the native control is replaced');
+  assert.match(checked[0], /background-color:\s*var\(--accent\)/, 'checked fill uses the accent');
+  assert.match(checked[0], /stroke='%23ffffff'/, 'the tick is white, not the browser default');
+});
