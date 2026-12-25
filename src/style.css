@@ -16,6 +16,10 @@
   --focus-ring: 0 0 0 2px rgba(255, 106, 61, 0.22);
   --fade: 160ms;      /* overlay fade in/out */
   --fade-slow: 200ms; /* the full-screen tip layer eases a little longer */
+  /* One slider length for every inspector row (Scale, parameter rows and the
+     reference-image opacity), so the sliders read as one column. Sized to fit
+     a row with a label, the number field and its unit in the 288px panel. */
+  --inspector-slider-w: 118px;
 }
 
 * {
@@ -211,7 +215,7 @@ aside {
 
 #panel {
   right: 16px;
-  width: 250px;
+  width: 288px;
 }
 
 aside h2 {
@@ -663,7 +667,7 @@ section:first-child {
 }
 
 .row input[type="range"] {
-  width: 130px;
+  width: var(--inspector-slider-w);
 }
 
 .row input[type="number"] {
@@ -713,7 +717,7 @@ section:first-child {
 
 #dimensions .dim-input {
   flex: 0 0 auto;
-  width: 46px;
+  width: 54px;
   font: inherit;
   font-size: 12px;
   padding: 2px 4px;
@@ -740,10 +744,12 @@ section:first-child {
   background: #fff;
 }
 
+/* Fixed basis so every param slider matches the static rows (Scale); it may
+   shrink only for rows with unusually long labels, never grow. */
 #dimensions .dim-slider {
-  flex: 1 1 auto;
+  flex: 0 1 var(--inspector-slider-w);
   min-width: 22px;
-  width: auto;
+  width: var(--inspector-slider-w);
 }
 
 /* Custom font dropdown: labels are styled in their own preview family. */
@@ -1989,7 +1995,8 @@ section:first-child {
 #viewcube {
   position: fixed;
   top: 64px;
-  right: 282px;
+  /* #panel width + its 16px right offset + the 16px gap. */
+  right: 320px;
   width: 128px;
   height: 128px;
   z-index: 12;

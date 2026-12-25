@@ -13,6 +13,10 @@ const HTML = fs.readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'),
   'utf8',
 );
+const CSS = fs.readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'style.css'),
+  'utf8',
+);
 
 test('the Main panel row sits above the Tool row in the inspector body', () => {
   const bodyAt = HTML.indexOf('id="inspector-body"');
@@ -33,4 +37,21 @@ test('the Hole and Transparent checkboxes share one row', () => {
   // Neither checkbox may also appear in a row of its own.
   assert.equal(HTML.match(/id="hole"/g).length, 1, 'the Hole checkbox is declared once');
   assert.equal(HTML.match(/id="transparent"/g).length, 1, 'the Transparent checkbox is declared once');
+});
+
+test('every inspector slider shares one width', () => {
+  assert.match(CSS, /--inspector-slider-w:\s*\d+px/, 'the shared slider width variable is defined');
+  const rowRule = CSS.match(/\.row input\[type="range"\]\s*\{[^}]*\}/);
+  const dimRule = CSS.match(/#dimensions \.dim-slider\s*\{[^}]*\}/);
+  assert.ok(rowRule && dimRule, 'both slider rules exist');
+  assert.match(rowRule[0], /width:\s*var\(--inspector-slider-w\)/, 'static rows use the shared width');
+  assert.match(dimRule[0], /width:\s*var\(--inspector-slider-w\)/, 'param sliders use the shared width');
+  assert.match(dimRule[0], /flex:\s*0 1 var\(--inspector-slider-w\)/, 'param sliders hold a fixed basis');
+});
+
+test('the view cube clears the widened inspector panel', () => {
+  const panelW = Number(CSS.match(/#panel\s*\{[^}]*width:\s*(\d+)px/)?.[1]);
+  const cubeRight = Number(CSS.match(/#viewcube\s*\{[^}]*right:\s*(\d+)px/)?.[1]);
+  assert.ok(Number.isFinite(panelW) && Number.isFinite(cubeRight), 'panel width and view cube offset parse');
+  assert.equal(cubeRight, panelW + 32, 'view cube right = panel width + 16px margin + 16px gap');
 });
