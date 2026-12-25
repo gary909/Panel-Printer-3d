@@ -145,6 +145,10 @@
           <div class="inspector-collapsible">
             <div class="inspector-collapsible-inner">
               <div id="inspector-body" hidden>
+          <div class="row js-shape-only" id="main-panel-row" data-tip="Reference panel for placement coordinates — only one shape can be the main panel" data-tip-brief="Main panel">
+            <label for="main-panel">Main panel</label>
+            <input id="main-panel" type="checkbox" />
+          </div>
           <div class="row tool-row">
             <span>Tool</span>
             <button data-mode="translate" data-tip="Move" data-key="W" aria-pressed="false">Move</button>
@@ -193,17 +197,9 @@
             <label for="color">Color</label>
             <input id="color" type="color" value="#9ccbe8" />
           </div>
-          <div class="row js-shape-only" data-tip="Mark as hole" data-key="H">
-            <label for="hole">Hole</label>
-            <input id="hole" type="checkbox" />
-          </div>
-          <div class="row js-shape-only" data-tip="Make object transparent">
-            <label for="transparent">Transparent</label>
-            <input id="transparent" type="checkbox" />
-          </div>
-          <div class="row js-shape-only" id="main-panel-row" data-tip="Reference panel for placement coordinates — only one shape can be the main panel" data-tip-brief="Main panel">
-            <label for="main-panel">Main panel</label>
-            <input id="main-panel" type="checkbox" />
+          <div class="row check-row js-shape-only">
+            <label class="check-option" data-tip="Mark as hole" data-key="H"><input id="hole" type="checkbox" />Hole</label>
+            <label class="check-option" data-tip="Make object transparent"><input id="transparent" type="checkbox" />Transparent</label>
           </div>
         </div>
       <section id="transform-values" hidden>

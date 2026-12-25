@@ -648,6 +648,20 @@ section:first-child {
   min-width: 42px;
 }
 
+/* Hole + Transparent share one row: each option is a checkbox + label pair, so
+   both fit the inspector's narrow column. */
+.row.check-row {
+  gap: 14px;
+}
+
+.row.check-row .check-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  cursor: pointer;
+}
+
 .row input[type="range"] {
   width: 130px;
 }
