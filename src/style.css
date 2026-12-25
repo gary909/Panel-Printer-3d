@@ -459,7 +459,6 @@ aside h2 {
   width: 13px;
   height: 13px;
   margin: 0;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -588,15 +587,15 @@ textarea:focus {
   box-shadow: var(--focus-ring);
 }
 
-input[type='range'],
-input[type='checkbox'] {
+input[type='range'] {
   accent-color: var(--accent);
 }
 
-/* Inspector checkboxes draw their own box and tick. The native accent fill
-   picks a dark tick on the bright orange, so the checked state paints a white
-   tick over the accent instead. Other dialogs keep the native control. */
-#inspector input[type='checkbox'] {
+/* Checkboxes draw their own box and tick. The native accent fill picks a dark
+   tick on the bright orange, so the checked state paints a white tick over the
+   accent instead. Global so every checkbox in the app matches (inspector, Add
+   panel, settings and dialogs). */
+input[type='checkbox'] {
   -webkit-appearance: none;
   appearance: none;
   flex: 0 0 auto;
@@ -609,19 +608,19 @@ input[type='checkbox'] {
   cursor: pointer;
 }
 
-#inspector input[type='checkbox']:checked {
+input[type='checkbox']:checked {
   border-color: var(--accent);
   background-color: var(--accent);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.7l4.5-5' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-#inspector input[type='checkbox']:focus-visible {
+input[type='checkbox']:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
 }
 
-#inspector input[type='checkbox']:disabled {
+input[type='checkbox']:disabled {
   cursor: default;
   opacity: 0.4;
 }
