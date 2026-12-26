@@ -37,15 +37,19 @@ function ensureCSGAttributes(geometry) {
 
 // A geometry's attributes as transferable buffers. The arrays are copied so
 // the caller's geometry stays usable; the worker takes ownership of the
-// copies.
+// copies. The index must travel too: three.js primitives (box, cylinder, …)
+// are indexed, and a worker that rebuilds them from the raw vertex arrays as
+// if they were sequential triangles produces a garbage triangle soup.
 function serializeGeometry(geometry) {
   const position = geometry.attributes.position.array.slice();
   const normal = geometry.attributes.normal ? geometry.attributes.normal.array.slice() : null;
   const uv = geometry.attributes.uv ? geometry.attributes.uv.array.slice() : null;
+  const index = geometry.index ? geometry.index.array.slice() : null;
   const transfer = [position.buffer];
   if (normal) transfer.push(normal.buffer);
   if (uv) transfer.push(uv.buffer);
-  return { attributes: { position, normal, uv }, transfer };
+  if (index) transfer.push(index.buffer);
+  return { attributes: { position, normal, uv, index }, transfer };
 }
 
 function evaluateInWorker(geometryA, geometryB, operation) {

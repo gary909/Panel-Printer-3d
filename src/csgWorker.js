@@ -13,11 +13,14 @@ const OPERATIONS = {
   intersect: INTERSECTION,
 };
 
-function geometryFromAttributes({ position, normal, uv }) {
+function geometryFromAttributes({ position, normal, uv, index }) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   if (normal) geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  // Rebuild the draw order for indexed sources (box, cylinder, …); without it
+  // the vertex list is read as sequential triangles.
+  if (index) geometry.setIndex(new THREE.BufferAttribute(index, 1));
   return geometry;
 }
 
