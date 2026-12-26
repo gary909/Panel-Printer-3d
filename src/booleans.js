@@ -122,7 +122,11 @@ function finalizeGeometry(geometry, colorHex) {
 
   geometry.computeBoundingBox();
 
-  const center = geometry.boundingBox.getCenter(new THREE.Vector3());
+  // A 0-triangle result has an empty box: leave it at the origin (getCenter
+  // already yields 0,0,0) rather than translating by an undefined centre.
+  const center = geometry.boundingBox.isEmpty()
+    ? new THREE.Vector3()
+    : geometry.boundingBox.getCenter(new THREE.Vector3());
   geometry.translate(-center.x, -center.y, -center.z);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();

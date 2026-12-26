@@ -82,6 +82,13 @@ export function createBooleanTools({
     return geometry;
   }
 
+  // A geometry with no triangles (an empty intersection, or a subtract whose
+  // cutter covers the base) would become an invisible mesh at the origin.
+  function hasPositions(geometry) {
+    const position = geometry?.attributes?.position;
+    return Boolean(position && position.count > 0);
+  }
+
   // Swap in a freshly evaluated geometry. The result's own transform is left alone:
   // operand matrices already carry their placement inside it. The evaluation
   // runs in the CSG worker, so this is asynchronous.
@@ -92,6 +99,13 @@ export function createBooleanTools({
     if (!geometryA || !geometryB) return false;
 
     const geometry = await evaluateGeometries(geometryA, geometryB, params.op);
+    // New operand params can make the result empty (e.g. an intersection whose
+    // operands no longer overlap): keep the previous geometry and params rather
+    // than swapping in an invisible mesh.
+    if (!hasPositions(geometry)) {
+      geometry.dispose();
+      return false;
+    }
 
     mesh.geometry.dispose();
     mesh.geometry = geometry;
@@ -105,7 +119,10 @@ export function createBooleanTools({
     if (lockedSelection()) return;
     if (state.selected.length !== 2) return;
     const [aOrig, bOrig] = state.selected;
-    const result = await runBoolean(aOrig, bOrig, op);
+    // Refuse an empty result (non-overlapping intersect, subtract fully covered):
+    // the operands stay untouched instead of both vanishing into a 0-triangle
+    // "object". Automatic hole subtraction handles its own empty case.
+    const result = await runBoolean(aOrig, bOrig, op, { requireNonEmpty: true });
     if (!result) return;
     setSelected([result]);
     commitHistory(commandBoolean(aOrig, bOrig, result));
@@ -140,7 +157,7 @@ export function createBooleanTools({
     };
 
     const result = await booleanOperation(a, b, op);
-    if (requireNonEmpty && (!result.geometry.attributes.position || result.geometry.attributes.position.count === 0)) {
+    if (requireNonEmpty && !hasPositions(result.geometry)) {
       result.geometry.dispose();
       result.material.dispose();
       disposeTemp();
