@@ -2341,12 +2341,14 @@ section:first-child {
 .cube-top { transform: translateY(-25px) rotateX(90deg); }
 .cube-bottom { transform: translateY(25px) rotateX(-90deg); }
 
-.cube-front { background: linear-gradient(160deg, #ffd166 0%, #ff7a3d 45%, #b3327f 100%); }
-.cube-back { background: linear-gradient(160deg, #ffb347 0%, #f0562f 45%, #7b2d8b 100%); }
-.cube-right { background: linear-gradient(160deg, #ffc75f 0%, #ff5f6d 48%, #6a2c9c 100%); }
-.cube-left { background: linear-gradient(160deg, #ffe08a 0%, #ff6a3d 50%, #8c2f7a 100%); }
-.cube-top { background: linear-gradient(160deg, #fff1a8 0%, #ffb86b 55%, #ff5f6d 100%); }
-.cube-bottom { background: linear-gradient(160deg, #a3387f 0%, #5b2a86 55%, #2a1a4a 100%); }
+/* Pastel sunset tints (same hue order as the original vivid ramp) so the spin
+   sits with the launcher and work area instead of shouting over them. */
+.cube-front { background: linear-gradient(160deg, #ffe6a8 0%, #ffbf9a 45%, #d99bc4 100%); }
+.cube-back { background: linear-gradient(160deg, #ffdca6 0%, #ffab93 45%, #b596d0 100%); }
+.cube-right { background: linear-gradient(160deg, #ffe3ad 0%, #ffb0b8 48%, #a892d6 100%); }
+.cube-left { background: linear-gradient(160deg, #ffeaa9 0%, #ffc2a3 50%, #cb9ac5 100%); }
+.cube-top { background: linear-gradient(160deg, #fff6cf 0%, #ffd6ad 55%, #ffb3b3 100%); }
+.cube-bottom { background: linear-gradient(160deg, #b98bb5 0%, #9585c4 55%, #6d639c 100%); }
 
 @keyframes cube-spin {
   from { transform: rotateX(20deg) rotateY(0deg); }
@@ -2364,7 +2366,7 @@ section:first-child {
   height: 100%;
   width: 0%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #ffd166, #ff6a3d 60%, #b3327f);
+  background: linear-gradient(90deg, #ffe3a8, #ffbe9a 60%, #d99bc4);
   animation: splash-fill var(--splash-fill, 1480ms) ease-out forwards;
 }
 
