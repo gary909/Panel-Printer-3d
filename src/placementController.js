@@ -294,6 +294,8 @@ export function createPlacementController({
   // Add-panel item handler (catalogue in addCatalog.js): shapes go on the work
   // plane, holes arrive as red cutters sized through the panel, markings/text
   // sit on the panel's top face. Panel dialog and template flows add directly.
+  // The Shapes tab's "Automatically subtract" option makes placed shapes cut the
+  // main panel like holes do (off by default).
   function onToolbarAdd(itemId) {
     const item = findAddItem(itemId);
     if (!item) return;
@@ -319,7 +321,10 @@ export function createPlacementController({
       beginShapePlacement(item.shapeType, params, { liftToPanel: true, itemId: item.id });
       return;
     }
-    beginShapePlacement(item.shapeType || item.id, item.params ? { ...item.params } : undefined, { itemId: item.id });
+    beginShapePlacement(item.shapeType || item.id, item.params ? { ...item.params } : undefined, {
+      itemId: item.id,
+      autoSubtract: settings.autoSubtractShapes === true,
+    });
   }
 
   function repositionPlacementGhost() {
@@ -523,7 +528,10 @@ export function createPlacementController({
       // base height (0 on the work plane, panel top + epsilon for lifted items).
       mesh.position.set(position.x, mesh.position.y + baseY, position.z);
     }
-    if (hole && autoSubtract) {
+    // Opt-in cutting: a hole (or a shape with the Shapes tab's auto-subtract
+    // option on) is subtracted from the main panel it overlaps; anything the
+    // cut cannot consume falls through and places normally.
+    if (autoSubtract) {
       const target = autoHoleTarget(mesh);
       if (target && (await autoSubtractShape(target, mesh))) {
         syncMenuContext();

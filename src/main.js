@@ -765,6 +765,7 @@ const ui = createUI({
   onTransformField: transformGestures.onTransformField,
   onToggleMainPanel,
   onToggleAutoSubtractHoles,
+  onToggleAutoSubtractShapes,
   getAddActiveId: () => placingAddId,
 });
 
@@ -1544,6 +1545,11 @@ function updateSetting(changes) {
 
 function onToggleAutoSubtractHoles(enabled) {
   settings.autoSubtractHoles = enabled;
+  saveSettings(settings);
+}
+
+function onToggleAutoSubtractShapes(enabled) {
+  settings.autoSubtractShapes = enabled;
   saveSettings(settings);
 }
 

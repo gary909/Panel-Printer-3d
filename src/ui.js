@@ -40,6 +40,7 @@ export function createUI({
   onTransformField,
   onToggleMainPanel,
   onToggleAutoSubtractHoles,
+  onToggleAutoSubtractShapes,
   getAddActiveId,
 }) {
   const inspector = document.getElementById('inspector');
@@ -115,6 +116,7 @@ export function createUI({
     settings,
     onAdd,
     onToggleAutoSubtractHoles,
+    onToggleAutoSubtractShapes,
     getAddActiveId,
   });
 

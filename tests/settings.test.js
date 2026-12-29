@@ -32,6 +32,8 @@ test('default settings use the v4 white work plane', () => {
   assert.equal(DEFAULT_SETTINGS.units, 'mm');
   assert.equal(DEFAULT_SETTINGS.gridWidth, 200);
   assert.equal(DEFAULT_SETTINGS.gridLength, 200);
+  assert.equal(DEFAULT_SETTINGS.autoSubtractHoles, true);
+  assert.equal(DEFAULT_SETTINGS.autoSubtractShapes, false, 'shapes auto-subtract is opt-in');
 });
 
 test('unit conversion is reversible and exposes every supported unit', () => {

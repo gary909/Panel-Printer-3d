@@ -5,12 +5,15 @@ import { ADD_TABS, ADD_ICONS } from './addCatalog.js';
 // open/close animation state. The active-item highlight is toggled
 // externally by the app's setPlacingButton, and re-derived from
 // getAddActiveId whenever the list renders.
-export function createAddPanel({ settings, onAdd, onToggleAutoSubtractHoles, getAddActiveId }) {
+export function createAddPanel({ settings, onAdd, onToggleAutoSubtractHoles, onToggleAutoSubtractShapes, getAddActiveId }) {
   const shapesToggle = document.getElementById('shapes-toggle');
   const addPanel = document.getElementById('add-panel');
   const addTabs = document.getElementById('add-tabs');
   const addOptions = document.getElementById('add-options');
   const autoSubtractInput = document.getElementById('auto-subtract-holes');
+  const autoSubtractHolesOption = document.getElementById('auto-subtract-holes-option');
+  const autoSubtractShapesInput = document.getElementById('auto-subtract-shapes');
+  const autoSubtractShapesOption = document.getElementById('auto-subtract-shapes-option');
   const addList = document.getElementById('add-list');
   let activeAddTab = ADD_TABS[0].id;
   addList?.addEventListener('animationend', (event) => {
@@ -20,6 +23,14 @@ export function createAddPanel({ settings, onAdd, onToggleAutoSubtractHoles, get
     autoSubtractInput.checked = settings.autoSubtractHoles !== false;
     autoSubtractInput.addEventListener('change', () => {
       onToggleAutoSubtractHoles?.(autoSubtractInput.checked);
+    });
+  }
+  // Shapes default to placing solids; subtracting them from the main panel is
+  // opt-in, unlike holes.
+  if (autoSubtractShapesInput) {
+    autoSubtractShapesInput.checked = settings.autoSubtractShapes === true;
+    autoSubtractShapesInput.addEventListener('change', () => {
+      onToggleAutoSubtractShapes?.(autoSubtractShapesInput.checked);
     });
   }
 
@@ -50,7 +61,10 @@ export function createAddPanel({ settings, onAdd, onToggleAutoSubtractHoles, get
       btn.classList.toggle('active', selected);
       btn.setAttribute('aria-selected', String(selected));
     });
-    if (addOptions) addOptions.hidden = tab.id !== 'holes';
+    // Each tab with an auto-subtract option shows only its own option strip.
+    if (addOptions) addOptions.hidden = tab.id !== 'holes' && tab.id !== 'shapes';
+    if (autoSubtractHolesOption) autoSubtractHolesOption.hidden = tab.id !== 'holes';
+    if (autoSubtractShapesOption) autoSubtractShapesOption.hidden = tab.id !== 'shapes';
     addList.setAttribute('aria-labelledby', `add-tab-${tab.id}`);
     const nodes = [];
     let currentGroup = null;

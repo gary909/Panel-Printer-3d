@@ -109,7 +109,11 @@
       <div id="add-panel" hidden>
         <div id="add-tabs" role="tablist" aria-label="Add categories"></div>
         <div id="add-options" hidden>
-          <label class="add-option" data-tip="Subtract placed holes from the main panel automatically" data-tip-brief="Auto-subtract">
+          <label class="add-option" id="auto-subtract-shapes-option" data-tip="Subtract placed shapes from the main panel automatically" data-tip-brief="Auto-subtract">
+            <input type="checkbox" id="auto-subtract-shapes" />
+            <span>Automatically subtract</span>
+          </label>
+          <label class="add-option" id="auto-subtract-holes-option" data-tip="Subtract placed holes from the main panel automatically" data-tip-brief="Auto-subtract">
             <input type="checkbox" id="auto-subtract-holes" checked />
             <span>Automatically subtract</span>
           </label>

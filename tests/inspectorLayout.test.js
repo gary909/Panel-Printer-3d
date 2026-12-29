@@ -66,3 +66,15 @@ test('checkboxes paint a white tick on the accent fill', () => {
   // One global rule covers every checkbox (inspector, Add panel, dialogs).
   assert.equal(/#inspector input\[type='checkbox'\]/.test(CSS), false, 'no checkbox rule is scoped to the inspector');
 });
+
+test('the Add panel offers an auto-subtract option per tab, shapes off by default', () => {
+  const options = HTML.match(/<div id="add-options"[^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(options, '#add-options exists');
+  const block = options[1];
+  const shapes = block.match(/<input[^>]*id="auto-subtract-shapes"[^>]*>/);
+  const holes = block.match(/<input[^>]*id="auto-subtract-holes"[^>]*>/);
+  assert.ok(shapes && holes, 'both auto-subtract checkboxes live in #add-options');
+  assert.equal(/\bchecked\b/.test(shapes[0]), false, 'the Shapes option starts unchecked');
+  assert.equal(/\bchecked\b/.test(holes[0]), true, 'the Holes option stays checked');
+  assert.match(CSS, /\.add-option\[hidden\]\s*\{[^}]*display:\s*none/, 'per-tab option visibility beats the flex rule');
+});

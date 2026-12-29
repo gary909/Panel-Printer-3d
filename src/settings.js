@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   gridWidth: 200,
   gridLength: 200,
   autoSubtractHoles: true,
+  autoSubtractShapes: false,
   toolParams: {},
   ...LIGHTING_DEFAULTS,
   version: 4,

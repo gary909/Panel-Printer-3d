@@ -449,6 +449,12 @@ aside h2 {
   transition: border-color 0.15s ease, color 0.15s ease;
 }
 
+/* display:flex would otherwise beat the [hidden] UA rule (the Shapes and Holes
+   tabs each show their own auto-subtract option, never both). */
+.add-option[hidden] {
+  display: none;
+}
+
 .add-option:hover {
   color: var(--text);
   border-color: var(--border-strong);
