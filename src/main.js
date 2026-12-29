@@ -117,8 +117,14 @@ const freshOutlines = createFreshOutlines({ scene, renderOrder: FRESH_RENDER_ORD
 // Text labels printed flat on the grid (scale with the grid, hide with it).
 const GRID_LABEL_W = 6; // base plane width (world units, before grid scaling)
 const UNIT_LABEL_FRAC = 0.12; // unit label width as a fraction of the grid width
-const GRID_SIZE_LABEL_FRAC = 0.22; // work-area size — centred along the near edge
+// The grid-size label keeps the unit label's world text height (frac / aspect =
+// 0.03 for both) on a wider canvas, so typical size strings fit at full size.
+const GRID_SIZE_LABEL_FRAC = 0.18;
 const TITLE_LABEL_FRAC = 0.2; // "PP-3d" — bigger
+// All three bottom labels share one text-centre line this far from the near
+// edge (a fraction of the grid width); side labels hug their edge by the margin.
+const GRID_LABEL_BASELINE_FRAC = 0.025;
+const GRID_LABEL_SIDE_MARGIN_FRAC = 0.01;
 
 function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspect = 4, stroke = 0, fit = false } = {}) {
   const canvasH = 64;
@@ -140,6 +146,7 @@ function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspe
   mesh.renderOrder = 1;
   scene.add(mesh);
 
+  let textPx = canvasW;
   const draw = (txt, color = '#4a525c') => {
     const cx = canvasW / 2;
     const cy = canvasH / 2;
@@ -154,6 +161,9 @@ function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspe
         ctx.font = `${weight} ${px}px ui-monospace, Menlo, Consolas, monospace`;
       }
     }
+    // Measured after fitting so layout can align the visible text, not the
+    // transparent padding around it.
+    textPx = ctx.measureText(txt).width;
     ctx.clearRect(0, 0, canvasW, canvasH);
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
@@ -169,11 +179,13 @@ function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspe
   };
 
   draw(text);
-  return { mesh, draw, baseW, baseH };
+  return { mesh, draw, baseW, baseH, canvasW, get textPx() { return textPx; } };
 }
 
 const unitLabel = createGridLabel('Unit: mm');
-const gridSizeLabel = createGridLabel('', { fontPx: 40, weight: 700, spacing: 1, aspect: 4.4, fit: true });
+// Same font recipe and world text height as the unit label (44px bold, aspect 6
+// at frac 0.18 vs aspect 4 at frac 0.12); the wider canvas fits size strings.
+const gridSizeLabel = createGridLabel('', { aspect: 6, fit: true });
 const titleLabel = createGridLabel('PP-3d', {
   fontPx: 52,
   weight: '900',
@@ -190,19 +202,21 @@ function gridLabelColor(background) {
   return luma > 0.35 ? '#4a525c' : '#c9d2dd';
 }
 
-// Lie flat near a corner (cornerX -1 = left / 1 = right, cornerZ 1 = near) at a
-// width that's `frac` of the grid, so it scales with the grid.
-function layoutGridLabel(label, s, frac, cornerX, cornerZ) {
+// Lie flat along the near edge at a width that's `frac` of the grid, so the
+// labels scale with the grid. All three share one text-centre baseline; the
+// side labels ('left' / 'right') align their visible text to a small margin
+// instead of their padded texture plane, and 'centre' sits on the grid's middle.
+function layoutGridLabel(label, s, frac, align) {
   const labelW = s.gridWidth * frac;
   const scale = labelW / label.baseW;
-  const labelD = label.baseH * scale;
-  const inset = 0.5 * scale;
   label.mesh.scale.setScalar(scale);
-  label.mesh.position.set(
-    cornerX * (s.gridWidth / 2 - labelW / 2 - inset),
-    0.03,
-    cornerZ * (s.gridLength / 2 - labelD / 2 - inset)
-  );
+  const textW = labelW * (label.textPx / label.canvasW);
+  const margin = s.gridWidth * GRID_LABEL_SIDE_MARGIN_FRAC;
+  let x = 0;
+  if (align === 'left') x = -s.gridWidth / 2 + margin + textW / 2;
+  else if (align === 'right') x = s.gridWidth / 2 - margin - textW / 2;
+  const z = s.gridLength / 2 - s.gridWidth * GRID_LABEL_BASELINE_FRAC;
+  label.mesh.position.set(x, 0.03, z);
   label.mesh.visible = s.grid;
 }
 
@@ -1481,9 +1495,9 @@ function applySettings(s) {
   unitLabel.draw('Unit: ' + getUnit(s), labelColor);
   gridSizeLabel.draw(formatGridSize(s.gridWidth, s.gridLength, s), labelColor);
   titleLabel.draw('PP-3d', labelColor);
-  layoutGridLabel(unitLabel, s, UNIT_LABEL_FRAC, 1, 1); // lower-right
-  layoutGridLabel(gridSizeLabel, s, GRID_SIZE_LABEL_FRAC, 0, 1); // lower-centre
-  layoutGridLabel(titleLabel, s, TITLE_LABEL_FRAC, -1, 1); // lower-left
+  layoutGridLabel(unitLabel, s, UNIT_LABEL_FRAC, 'right'); // lower-right
+  layoutGridLabel(gridSizeLabel, s, GRID_SIZE_LABEL_FRAC, 'centre'); // lower-centre
+  layoutGridLabel(titleLabel, s, TITLE_LABEL_FRAC, 'left'); // lower-left
 }
 
 let gridBeforeImperial = null;

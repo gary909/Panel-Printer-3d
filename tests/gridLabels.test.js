@@ -19,5 +19,17 @@ test('the work-plane title label reads PP-3d', () => {
 
 test('the grid-size label is drawn from the formatter and centred on the near edge', () => {
   assert.match(MAIN, /gridSizeLabel\.draw\(formatGridSize\(s\.gridWidth, s\.gridLength, s\), labelColor\)/);
-  assert.match(MAIN, /layoutGridLabel\(gridSizeLabel, s, GRID_SIZE_LABEL_FRAC, 0, 1\)/);
+  assert.match(MAIN, /layoutGridLabel\(gridSizeLabel, s, GRID_SIZE_LABEL_FRAC, 'centre'\)/);
+  assert.match(MAIN, /layoutGridLabel\(unitLabel, s, UNIT_LABEL_FRAC, 'right'\)/);
+  assert.match(MAIN, /layoutGridLabel\(titleLabel, s, TITLE_LABEL_FRAC, 'left'\)/);
+});
+
+test('the grid-size label matches the unit label’s text size and sits on its baseline', () => {
+  const unitFrac = Number(MAIN.match(/UNIT_LABEL_FRAC = ([\d.]+)/)[1]);
+  const sizeFrac = Number(MAIN.match(/GRID_SIZE_LABEL_FRAC = ([\d.]+)/)[1]);
+  // frac / aspect sets the world text height: unit is 0.12 / 4, size is 0.18 / 6.
+  assert.ok(Math.abs(sizeFrac / 6 - unitFrac / 4) < 1e-9, 'same world text height as the unit label');
+  assert.match(MAIN, /const gridSizeLabel = createGridLabel\('', \{ aspect: 6, fit: true \}\)/, 'default 44px bold font, wider canvas');
+  assert.match(MAIN, /GRID_LABEL_BASELINE_FRAC = 0\.025/, 'one shared baseline from the near edge');
+  assert.match(MAIN, /GRID_LABEL_SIDE_MARGIN_FRAC = 0\.01/, 'the side labels hug their edges');
 });
