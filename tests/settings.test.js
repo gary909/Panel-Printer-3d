@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   DEFAULT_SETTINGS,
   UNIT_VALUES,
+  formatGridSize,
   formatLength,
   fromMm,
   getUnit,
@@ -34,6 +35,15 @@ test('default settings use the v4 white work plane', () => {
   assert.equal(DEFAULT_SETTINGS.gridLength, 200);
   assert.equal(DEFAULT_SETTINGS.autoSubtractHoles, true);
   assert.equal(DEFAULT_SETTINGS.autoSubtractShapes, false, 'shapes auto-subtract is opt-in');
+});
+
+test('the grid-size label reads compactly in the current unit', () => {
+  assert.equal(formatGridSize(200, 200, { units: 'mm' }), '200x200mm');
+  assert.equal(formatGridSize(200, 200, { units: 'cm' }), '20x20cm');
+  assert.equal(formatGridSize(300, 200, { units: 'mm' }), '300x200mm');
+  assert.equal(formatGridSize(254, 508, { units: 'in' }), '10x20in');
+  assert.equal(formatGridSize(200, 200, { units: 'm' }), '0.2x0.2m');
+  assert.equal(formatGridSize(10, 10, { units: 'mm' }), '10x10mm');
 });
 
 test('unit conversion is reversible and exposes every supported unit', () => {

@@ -55,6 +55,15 @@ export function formatLength(value, settings) {
   return fromMm(value, settings).toFixed(decimals);
 }
 
+// Compact "WxL" work-area size in the current unit for the grid label:
+// trailing zeros are trimmed (200 mm → "200x200mm", in cm → "20x20cm").
+export function formatGridSize(widthMm, lengthMm, settings) {
+  const unit = getUnit(settings);
+  const decimals = UNIT_DECIMALS[unit] ?? 2;
+  const trim = (mm) => fromMm(mm, settings).toFixed(decimals).replace(/\.?0+$/, '');
+  return `${trim(widthMm)}x${trim(lengthMm)}${unit}`;
+}
+
 export const SNAP_VALUES = [0.1, 0.5, 1, 2, 5, 10];
 
 export function snapLabel(mm, settings) {

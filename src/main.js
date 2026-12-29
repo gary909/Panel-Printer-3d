@@ -53,7 +53,7 @@ import { createTextMesh, DEFAULT_TEXT_PARAMS } from './text.js';
 import { loadImportedFile } from './importer.js';
 import { updateGrid, updateGridLod, gridFamily, controlInk, IMPERIAL_GRID_SIZE } from './grid.js';
 import { applyReferenceMaterial } from './reference.js';
-import { loadSettings, saveSettings, getUnit, SNAP_VALUES, snapLabel, UNIT_VALUES } from './settings.js';
+import { loadSettings, saveSettings, getUnit, formatGridSize, SNAP_VALUES, snapLabel, UNIT_VALUES } from './settings.js';
 
 const container = document.getElementById('app');
 
@@ -117,9 +117,10 @@ const freshOutlines = createFreshOutlines({ scene, renderOrder: FRESH_RENDER_ORD
 // Text labels printed flat on the grid (scale with the grid, hide with it).
 const GRID_LABEL_W = 6; // base plane width (world units, before grid scaling)
 const UNIT_LABEL_FRAC = 0.12; // unit label width as a fraction of the grid width
-const TITLE_LABEL_FRAC = 0.2; // "Panel 3D" — bigger
+const GRID_SIZE_LABEL_FRAC = 0.22; // work-area size — centred along the near edge
+const TITLE_LABEL_FRAC = 0.2; // "PP-3d" — bigger
 
-function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspect = 4, stroke = 0 } = {}) {
+function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspect = 4, stroke = 0, fit = false } = {}) {
   const canvasH = 64;
   const canvasW = Math.round(canvasH * aspect);
   const canvas = document.createElement('canvas');
@@ -142,12 +143,21 @@ function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspe
   const draw = (txt, color = '#4a525c') => {
     const cx = canvasW / 2;
     const cy = canvasH / 2;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${spacing}px`;
+    // Long strings (e.g. "482.6x482.6mm") shrink their font to stay inside the
+    // canvas instead of spilling off its edges.
+    ctx.font = `${weight} ${fontPx}px ui-monospace, Menlo, Consolas, monospace`;
+    let px = fontPx;
+    if (fit) {
+      while (px > 16 && ctx.measureText(txt).width > canvasW - 16) {
+        px -= 2;
+        ctx.font = `${weight} ${px}px ui-monospace, Menlo, Consolas, monospace`;
+      }
+    }
     ctx.clearRect(0, 0, canvasW, canvasH);
     ctx.fillStyle = color;
-    ctx.font = `${weight} ${fontPx}px ui-monospace, Menlo, Consolas, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = `${spacing}px`;
     if (stroke > 0) {
       ctx.lineWidth = stroke;
       ctx.lineJoin = 'round';
@@ -163,7 +173,8 @@ function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspe
 }
 
 const unitLabel = createGridLabel('Unit: mm');
-const titleLabel = createGridLabel('Panel 3D', {
+const gridSizeLabel = createGridLabel('', { fontPx: 40, weight: 700, spacing: 1, aspect: 4.4, fit: true });
+const titleLabel = createGridLabel('PP-3d', {
   fontPx: 52,
   weight: '900',
   spacing: 2,
@@ -1468,8 +1479,10 @@ function applySettings(s) {
   // Grid labels lie flat near the corners and scale with the grid.
   const labelColor = gridLabelColor(s.background);
   unitLabel.draw('Unit: ' + getUnit(s), labelColor);
-  titleLabel.draw('Panel 3D', labelColor);
+  gridSizeLabel.draw(formatGridSize(s.gridWidth, s.gridLength, s), labelColor);
+  titleLabel.draw('PP-3d', labelColor);
   layoutGridLabel(unitLabel, s, UNIT_LABEL_FRAC, 1, 1); // lower-right
+  layoutGridLabel(gridSizeLabel, s, GRID_SIZE_LABEL_FRAC, 0, 1); // lower-centre
   layoutGridLabel(titleLabel, s, TITLE_LABEL_FRAC, -1, 1); // lower-left
 }
 
