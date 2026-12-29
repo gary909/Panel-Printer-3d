@@ -122,10 +122,9 @@ const UNIT_LABEL_FRAC = 0.12; // unit label width as a fraction of the grid widt
 // a wider canvas so typical size strings fit at full size.
 const GRID_SIZE_LABEL_FRAC = 0.18;
 const TITLE_LABEL_FRAC = 0.12; // "PP-3d" — same text size as the unit label (0.12 / 4)
-// All three bottom labels share one text-centre line this far from the near
-// edge (a fraction of the grid width); side labels hug their edge by the margin.
-const GRID_LABEL_BASELINE_FRAC = 0.025;
-const GRID_LABEL_SIDE_MARGIN_FRAC = 0.01;
+// All three labels keep the same gap between the grid edge and their visible
+// text on the left, right and near (bottom) edges.
+const GRID_LABEL_MARGIN_FRAC = 0.015;
 
 function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspect = 4, stroke = 0, fit = false } = {}) {
   const canvasH = 64;
@@ -180,7 +179,10 @@ function createGridLabel(text, { fontPx = 44, weight = 'bold', spacing = 0, aspe
   };
 
   draw(text);
-  return { mesh, draw, baseW, baseH, canvasW, get textPx() { return textPx; } };
+  // The text's world height per unit of label width: plane height scales with
+  // the label width as baseH / baseW, and the font fills fontPx of canvasH.
+  const textHeightFrac = (baseH / baseW) * (fontPx / canvasH);
+  return { mesh, draw, baseW, baseH, canvasW, textHeightFrac, get textPx() { return textPx; } };
 }
 
 const unitLabel = createGridLabel('Unit: mm');
@@ -198,19 +200,21 @@ function gridLabelColor(background) {
 }
 
 // Lie flat along the near edge at a width that's `frac` of the grid, so the
-// labels scale with the grid. All three share one text-centre baseline; the
-// side labels ('left' / 'right') align their visible text to a small margin
-// instead of their padded texture plane, and 'centre' sits on the grid's middle.
+// labels scale with the grid. Each label is placed by its visible text: the
+// same margin separates left / right / bottom text edges from the grid edge,
+// side labels ('left' / 'right') hug their side and 'centre' sits mid-grid.
 function layoutGridLabel(label, s, frac, align) {
   const labelW = s.gridWidth * frac;
   const scale = labelW / label.baseW;
   label.mesh.scale.setScalar(scale);
   const textW = labelW * (label.textPx / label.canvasW);
-  const margin = s.gridWidth * GRID_LABEL_SIDE_MARGIN_FRAC;
+  const textH = labelW * label.textHeightFrac;
+  const margin = s.gridWidth * GRID_LABEL_MARGIN_FRAC;
   let x = 0;
   if (align === 'left') x = -s.gridWidth / 2 + margin + textW / 2;
   else if (align === 'right') x = s.gridWidth / 2 - margin - textW / 2;
-  const z = s.gridLength / 2 - s.gridWidth * GRID_LABEL_BASELINE_FRAC;
+  // Every label has the same text height, so this keeps one shared baseline.
+  const z = s.gridLength / 2 - margin - textH / 2;
   label.mesh.position.set(x, 0.03, z);
   label.mesh.visible = s.grid;
 }

@@ -33,6 +33,6 @@ test('the grid-size label matches the unit label’s text size and sits on its b
   assert.ok(Math.abs(titleFrac / 4 - unitFrac / 4) < 1e-9, 'the title shares the same world text height');
   assert.match(MAIN, /const gridSizeLabel = createGridLabel\('', \{ aspect: 6, fit: true \}\)/, 'default 44px bold font, wider canvas');
   assert.match(MAIN, /const titleLabel = createGridLabel\('PP-3d'\)/, 'the title uses the plain 44px bold recipe');
-  assert.match(MAIN, /GRID_LABEL_BASELINE_FRAC = 0\.025/, 'one shared baseline from the near edge');
-  assert.match(MAIN, /GRID_LABEL_SIDE_MARGIN_FRAC = 0\.01/, 'the side labels hug their edges');
+  assert.match(MAIN, /GRID_LABEL_MARGIN_FRAC = 0\.015/, 'one shared text-edge margin for left, right and bottom');
+  assert.equal(/GRID_LABEL_BASELINE_FRAC|GRID_LABEL_SIDE_MARGIN_FRAC/.test(MAIN), false, 'the old split baseline/side constants are gone');
 });
