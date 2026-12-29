@@ -117,10 +117,11 @@ const freshOutlines = createFreshOutlines({ scene, renderOrder: FRESH_RENDER_ORD
 // Text labels printed flat on the grid (scale with the grid, hide with it).
 const GRID_LABEL_W = 6; // base plane width (world units, before grid scaling)
 const UNIT_LABEL_FRAC = 0.12; // unit label width as a fraction of the grid width
-// The grid-size label keeps the unit label's world text height (frac / aspect =
-// 0.03 for both) on a wider canvas, so typical size strings fit at full size.
+// All three labels share the unit label's 44px bold text recipe and world text
+// height (frac / aspect = 0.03 for each): the grid-size label spreads that over
+// a wider canvas so typical size strings fit at full size.
 const GRID_SIZE_LABEL_FRAC = 0.18;
-const TITLE_LABEL_FRAC = 0.2; // "PP-3d" — bigger
+const TITLE_LABEL_FRAC = 0.12; // "PP-3d" — same text size as the unit label (0.12 / 4)
 // All three bottom labels share one text-centre line this far from the near
 // edge (a fraction of the grid width); side labels hug their edge by the margin.
 const GRID_LABEL_BASELINE_FRAC = 0.025;
@@ -186,13 +187,7 @@ const unitLabel = createGridLabel('Unit: mm');
 // Same font recipe and world text height as the unit label (44px bold, aspect 6
 // at frac 0.18 vs aspect 4 at frac 0.12); the wider canvas fits size strings.
 const gridSizeLabel = createGridLabel('', { aspect: 6, fit: true });
-const titleLabel = createGridLabel('PP-3d', {
-  fontPx: 52,
-  weight: '900',
-  spacing: 2,
-  aspect: 5,
-  stroke: 3,
-});
+const titleLabel = createGridLabel('PP-3d');
 
 // Labels sit on the work-plane background, so pick a text colour that stays
 // legible whether that background is dark or light.
